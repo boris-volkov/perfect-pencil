@@ -96,7 +96,7 @@ const DRILLS = {
       const pad = 16, inner = { x: box.x + pad, y: box.y + pad, w: box.w - 2 * pad, h: box.h - 2 * pad };
       let path;
       if (level < 4) { // lines, mostly across the way the pencil leans, where tilt shows most
-        const L = Math.min(inner.w, inner.h * 1.4) * (0.55 + 0.08 * level), t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
+        const L = Math.min(inner.w, inner.h * 1.4) * (0.2 + 0.1 * level), t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
         path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), inner).path;
       } else path = DRILLS.curve.make(level - 3, inner).path;
       const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
