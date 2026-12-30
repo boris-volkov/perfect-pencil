@@ -35,17 +35,18 @@ const LEAD = {
   RMAX: 84,        // radius of the whole lead
   DEPTH: 1,        // how far the paper gives at medium pressure. Mark size goes with lead
                    // radius times this, so softer paper allows a slimmer pencil
+  SWELL: 0.8,      // how much pressure widens the mark: 0 = not at all
   POINT: 0.22,     // share of that depth when upright, so the point stays fine
   MAX_TILT: 62 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // how much lead a pass leaves
   TONE: 1.5,       // how dark a given amount of lead looks
   RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
-  LIGHT: 2.6,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
-  FIRM: 0.6,       // the pressure that counts as a firm line; higher = everything lighter
+  LIGHT: 1.8,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
+  FIRM: 0.9,       // the pressure that counts as a firm line; higher = everything lighter
   FAINT: 0.03,     // the least lead a mark can leave: even a feather touch
   WHITE: 1.5,      // strength of the white pencil next to the black one
   BITE: 1.25,      // how deep pressure reaches into the paper grain
-  TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
+  TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
 const radius = t => { // both take the slope t, negative on the far side
@@ -66,7 +67,7 @@ const TMAX = (() => { // slope where the lead reaches full width
  * a: half length along the lean, b: half width, c: distance from tip to centre. */
 function contact(tilt, pressure) {
   const th = Math.min(Math.max(tilt, 0), LEAD.MAX_TILT);
-  const depth = LEAD.DEPTH * (0.35 + 1.3 * pressure) * (LEAD.POINT + (1 - LEAD.POINT) * Math.min(1, th / (Math.PI / 6)));
+  const depth = LEAD.DEPTH * (1 + LEAD.SWELL * (pressure - 0.5)) * (LEAD.POINT + (1 - LEAD.POINT) * Math.min(1, th / (Math.PI / 6)));
   const s = Math.sin(th), co = Math.cos(th), tc = Math.min(TMAX, Math.tan(th));
   const Y = t => height(t) * co - radius(t) * s;         // height above paper
   const X = t => height(t) * s + radius(t) * co;         // position along paper
@@ -206,7 +207,7 @@ precision highp float; in vec2 v; in vec2 at; flat in vec2 r; flat in vec2 fb;
 uniform sampler2D grain; uniform float dpr, tooth; out vec4 o;
 void main(){ vec2 q=v/r; float p=length(q), g=max(length(q/r),1e-4);
   float cover=clamp(.5-(p-1.)*p/g*dpr,0.,1.);
-  float body=mix(.45,1.,sqrt(max(0.,1.-p*p)));
+  float body=mix(.3,1.,sqrt(max(0.,1.-p*p)));
   float h=texture(grain,at*2./${GRAIN}.).r, t=1.-fb.y;
   float d=abs(fb.x)*cover*body*mix(1.,smoothstep(t-.6,t+.6,h),tooth);
   o=fb.x<0.?vec4(0.,d,0.,d):vec4(d,0.,0.,d); }`;
