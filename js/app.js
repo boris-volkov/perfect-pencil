@@ -379,8 +379,9 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
     const s = save[kind] = { ...fresh(), ...save[kind] };
     // ellipses used to be sorted by the way the long axis lies: keep what was known about that
@@ -438,7 +439,7 @@ const Practice = (() => {
     const cleared = s.dirs.filter(d => d.clear).length;
     $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
-    $('how').textContent = target.how || Drills.DRILLS[save.kind].how;
+    $('how').textContent = Drills.DRILLS[save.kind].how;
     $('best').textContent = `Average ${PASS} in every ${closed(save.kind) ? 'size, shape and short axis' : 'direction'}${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
     document.querySelector('.ways').classList.toggle('table', closed(save.kind));
     closed(save.kind) ? table(s) : rose(s);
@@ -464,7 +465,7 @@ const Practice = (() => {
     const X = [[88, 48], [88, 48], [80, 39]], icon = i => i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
     const cell = (i, row, col) => {
       const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 ? 0 : 90 - (i - 6) * 45;
-      const name = Drills.NAMES[i], now = (result && result.now || target.bins).includes(i);
+      const name = Drills.NAMES[i], now = target.bins.includes(i);
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
         + `<g transform="rotate(${turn})"><ellipse rx="${a}" ry="${b}" class="shape"/>${i < 6 ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
@@ -519,10 +520,10 @@ const Practice = (() => {
     const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
     s.scores = [...s.scores, r.score].slice(-60);
     if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
-    // strokes count for the direction they were really drawn in, ellipses for what they are; in Axes, the one you made
+    // strokes count for the direction they were really drawn in, ellipses for what they are
     const a = raw[0], b = raw[raw.length - 1], was = s.dirs.map(d => d.clear);
     if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-    else if (target.closed) for (const i of r.now = target.axis ? Drills.bins(r.target.path, box()) : target.bins) credit(s.dirs[i], r.score);
+    else if (target.closed) for (const i of target.bins) credit(s.dirs[i], r.score);
     else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
     const left = s.dirs.filter(q => !q.clear).length, lost = s.dirs.filter((d, i) => was[i] && !d.clear), won = s.dirs.filter((d, i) => !was[i] && d.clear).length;
     const names = test => s.dirs.map((d, i) => test(d, i) ? Drills.NAMES[i] : '').filter(Boolean).join(', ');
@@ -542,10 +543,6 @@ const Practice = (() => {
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
     if (target.faces) drawCube(g);
     if (result) costliest(g);
-    if (target.axis) {
-      const [a, b] = target.axis;
-      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); dot(a, 4, GUIDE); dot(b, 4, GUIDE);
-    }
     if (target.width) ribbon(g);
     else if (target.hidden ? result : !save.hints || result) {
       g.globalAlpha = 0.75; g.beginPath(); (result ? result.target : target).path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;

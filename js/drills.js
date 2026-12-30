@@ -13,7 +13,7 @@ function place(path, box) { // move a path to a random spot that keeps it inside
 }
 
 /* Directions. Strokes have eight, by the way they are drawn: 0 is east, then counterclockwise
- * (1 is north-east, and so on). Ellipses have four, by the way the long axis lies. */
+ * (1 is north-east, and so on). Ellipses are sorted differently, see NAMES. */
 const { sector } = Grade;
 const heading = dir => -(dir * Math.PI / 4 + rand(-0.32, 0.32));
 
@@ -131,15 +131,6 @@ const DRILLS = {
       return { path: r.path, closed: true, hints: [0, 45, 90, 135].map(i => r.path[i]) };
     },
   },
-  axis: {
-    name: 'Axes', how: 'The line is the short axis. Draw an ellipse across it.',
-    make(level, box, want) {
-      const a = Math.min(box.w, box.h) * span(want[0], level), b = a * round(want[1] - 3, level), rot = lying(want);
-      // the shape asked for is only a wish: the grader swaps in the length you drew
-      const { path } = place(Grade.ellipsePath({ x: 0, y: 0, a, b, rot }), box);
-      return { path, closed: true, hidden: true, slack: 1.6 - 0.04 * level, how: `The line is the short axis. Draw a ${['narrow', 'medium', 'round'][want[1] - 3]} ellipse across it.`, hints: [], axis: [path[45], path[135]] };
-    },
-  },
   curve: {
     name: 'Curves', how: 'Follow the curve in one stroke, the way the arrow points.',
     make(level, box, dir) {
@@ -188,6 +179,6 @@ function make(kind, level, box, dir = ways(kind) === 10 ? [1, 4, 6] : 0) {
   return { kind, ...t, dir, bins: t.closed ? bins(t.path, box) : null, length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
-const ways = kind => ['ellipse', 'axis', 'cube'].includes(kind) ? 10 : 8;
+const ways = kind => ['ellipse', 'cube'].includes(kind) ? 10 : 8;
 root.Drills = { DRILLS, make, ways, bins, NAMES, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);

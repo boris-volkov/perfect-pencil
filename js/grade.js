@@ -167,10 +167,6 @@ function grade(raw, target) {
   // 240 samples a lap, so loops are measured as finely as a single pass
   const samples = Math.round(240 * (target.closed ? Math.max(1, Math.min(6, total / target.length)) : 1));
   const mine = evenly(raw, samples);
-  if (target.axis) {
-    target = onAxis(target, mine);
-    if (!target) return { reject: 'That is not an ellipse yet. Go all the way around.' };
-  }
   const goal = evenly(target.path, 240);
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
@@ -227,14 +223,6 @@ const ellipsePath = ({ x, y, a, b, rot }) => Array.from({ length: 181 }, (_, i) 
   const u = a * Math.cos(i * Math.PI / 90), v = b * Math.sin(i * Math.PI / 90);
   return { x: x + u * Math.cos(rot) - v * Math.sin(rot), y: y + u * Math.sin(rot) + v * Math.cos(rot) };
 });
-
-/* Only the short axis was given: the target is the true ellipse across it, at the length you drew. */
-function onAxis(target, mine) {
-  const [p, q] = target.axis, b = dist(p, q) / 2, M = ellipseOf(mine);
-  if (!M) return null;
-  const path = ellipsePath({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.max(1.05 * b, M.a), b, rot: Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2 });
-  return { ...target, path, length: lengthOf(path) };
-}
 
 /* How many times a stroke goes around, and the part of it that is whole laps. */
 function lapsOf(p) {
@@ -307,7 +295,6 @@ function diagnose(target, mine, error) {
     let turn = (T.rot - M.rot) * 180 / Math.PI; turn -= 180 * Math.round(turn / 180);
     const { turns } = lapsOf(mine);
     if (turns < 0.93) return `You only went ${Math.round(turns * 100)}% of the way around.`;
-    if (target.axis && Math.abs(turn) > 45) return 'Too narrow. The given line has to stay the shorter axis.';
     const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + (nearest(q, own).d * q.w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
     faults.push([uneven, `Not a true ellipse: it is lopsided by about ${px(uneven)}.`]);
     faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
