@@ -265,7 +265,8 @@ const Practice = (() => {
   function box() {
     const wide = innerWidth >= 760, top = document.querySelector('header').offsetHeight + 28;
     const right = wide ? 344 : 28, bottom = wide ? 28 : 330;
-    return { x: 32, y: top, w: Math.max(120, innerWidth - 36 - right), h: Math.max(120, innerHeight - top - bottom) };
+    const left = innerWidth >= 1000 ? 224 : 32; // clear of the pencil window
+    return { x: left, y: top, w: Math.max(120, innerWidth - left - 4 - right), h: Math.max(120, innerHeight - top - bottom) };
   }
   function choose() { // a direction still to clear, weakest first, but not the same one twice running
     const s = save[save.kind], open = s.dirs.map((d, i) => i).filter(i => !s.dirs[i].clear);
@@ -281,7 +282,6 @@ const Practice = (() => {
   }
 
   function show(extra) {
-    document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); // it can wrap
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
     $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
@@ -462,10 +462,12 @@ const Practice = (() => {
 })();
 
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */
+const bar = () => document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); // the header can wrap
 function setMode(m) {
   if (pen.active) return;
   mode = document.body.dataset.mode = m;
   $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
+  bar();
   if (m === 'practice') Practice.next();
   else { Practice.overlay(); engine.load(page.strokes); buttons(); }
   pen.stale = true;
@@ -487,8 +489,8 @@ addEventListener('blur', unshift);
 
 addEventListener('resize', () => {
   if (!engine) return;
-  engine.resize(); pen.stale = true;
-  if (mode === 'practice') { document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); Practice.graded ? Practice.redraw() : Practice.next(); }
+  bar(); engine.resize(); pen.stale = true;
+  if (mode === 'practice') { Practice.graded ? Practice.redraw() : Practice.next(); }
 });
 
 function frame() {
@@ -504,7 +506,7 @@ function frame() {
 }
 
 try {
-  engine = new Engine(paper); setWhite(white); buttons(); engine.load([sample()]); openStore(); frame();
+  bar(); engine = new Engine(paper); setWhite(white); buttons(); engine.load([sample()]); openStore(); frame();
 } catch (e) {
   $('hello').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
   console.error(e);

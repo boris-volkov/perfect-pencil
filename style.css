@@ -17,9 +17,6 @@ button:disabled { opacity: .35; cursor: default; }
 
 header { position: fixed; inset: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; background: var(--slate); color: var(--cream); }
 header div { display: flex; flex-wrap: wrap; }
-#black i, #white i { display: inline-block; width: 13px; height: 13px; margin-right: 6px; border-radius: 50%; border: 1.5px solid var(--cream); background: var(--lead); vertical-align: -1px; }
-#white i { background: #fff; }
-#white { margin-right: 10px; }
 header :focus-visible { outline-color: var(--cream); }
 header [aria-pressed=true] { box-shadow: inset 0 -3px var(--cream); border-radius: 0; }
 
@@ -27,13 +24,19 @@ header [aria-pressed=true] { box-shadow: inset 0 -3px var(--cream); border-radiu
 #hello span { display: none; font-size: 15px; }
 @media (hover: hover) and (pointer: fine) { #hello span { display: block; } }
 
-#tip { position: fixed; left: 16px; bottom: 16px; width: 250px; border: 2px solid var(--lead); border-radius: 6px; overflow: hidden; pointer-events: none; background: var(--paper); }
+#tool { position: fixed; left: 16px; top: calc(var(--bar, 52px) + 16px); width: 250px; pointer-events: none; }
+#tip { border: 2px solid var(--lead); border-radius: 6px; overflow: hidden; pointer-events: none; background: var(--paper); }
 #tip canvas { display: block; width: 100%; aspect-ratio: 5 / 4; }
 #tip figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 10px 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
 #tip b { font-size: 18px; }
+#lead { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; border: 2px solid var(--lead); border-radius: 6px; overflow: hidden; pointer-events: auto; background: var(--paper); }
+#lead button { border-radius: 0; padding: 0 4px; white-space: nowrap; }
+#lead [aria-pressed=true] { background: var(--slate); color: var(--cream); }
+#lead i { display: inline-block; width: 13px; height: 13px; margin-right: 7px; border-radius: 50%; border: 1.5px solid; background: var(--lead); vertical-align: -1px; }
+#white i { background: #fff; }
 [data-mode=practice] #press { display: none; }
-[data-mode=practice] #tip { left: auto; right: 16px; width: 180px; }
-@media (max-height: 779px) { [data-mode=practice] #tip { display: none; } }
+[data-mode=practice] #tool { width: 180px; }
+@media (max-width: 999px) { [data-mode=practice] #tool { display: none; } }
 
 #panel { position: fixed; right: 16px; top: calc(var(--bar, 52px) + 16px); width: 300px; background: #fff; border: 2px solid var(--lead); border-radius: 6px; padding: 14px 16px; }
 .level { display: flex; align-items: center; gap: 10px; }
@@ -74,9 +77,8 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
   header button { padding: 0 9px; }
   #kinds { flex-wrap: wrap; }
   #mark { display: none; }
-  #tip { width: 168px; left: 10px; bottom: 10px; }
+  #tool { width: 168px; left: 10px; top: calc(var(--bar, 52px) + 10px); }
   #panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-width: 2px 0 0; border-radius: 0; padding: 8px 16px 12px; }
-  [data-mode=practice] #tip { display: none; }
   #score { font-size: 38px; }
   dl { margin: 2px 0 6px; } #speed { height: 60px; } .ways { display: none; }
 }

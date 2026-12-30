@@ -19,8 +19,6 @@
     <button id="mode-practice" aria-pressed="false">Practice</button>
   </nav>
   <div class="draw-only">
-    <button id="black" aria-pressed="true"><i></i>Black</button>
-    <button id="white" aria-pressed="false"><i></i>White</button>
     <button id="undo">Undo</button>
     <button id="redo">Redo</button>
     <button id="clear">New page</button>
@@ -39,10 +37,16 @@
 
 <p id="hello" class="draw-only">Upright for a line. Lay it down to shade.<span id="shift">With a mouse, hold Shift to lay it down.</span></p>
 
+<div id="tool">
 <figure id="tip" aria-label="The pencil in profile">
   <canvas></canvas>
   <figcaption><b id="tilt">35°</b><span id="press"></span><span id="mark"></span></figcaption>
 </figure>
+<div id="lead" class="draw-only" role="group" aria-label="Pencil color">
+  <button id="black" aria-pressed="true"><i></i>Black</button>
+  <button id="white" aria-pressed="false"><i></i>White</button>
+</div>
+</div>
 
 <aside id="panel" class="practice-only">
   <div class="level">
