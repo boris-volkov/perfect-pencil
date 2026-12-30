@@ -80,6 +80,7 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
 #settings p + label { margin-top: 6px; }
 #settings p { font-size: 14px; line-height: 1.35; color: var(--soft); }
 
+#version { margin-top: 10px; padding-top: 8px; border-top: 1px solid #b9b1a4; }
 #dev { display: none; } .dev #dev { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #b9b1a4; font-size: 14px; }
 #dev label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 #dev select { font: inherit; min-height: 36px; padding: 0 8px; border: 2px solid var(--lead); border-radius: 4px; background: #fff; color: inherit; }

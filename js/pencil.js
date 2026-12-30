@@ -273,7 +273,7 @@ class Engine {
 
   init() {
     const gl = this.gl = this.canvas.getContext('webgl2',
-      { alpha: false, antialias: false, depth: false, desynchronized: true });
+      { alpha: false, antialias: false, depth: false }); // not `desynchronized`: after a pause, Edge went on showing the old page
     if (!gl) throw new Error('WebGL2 is not available');
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     const build = (vs, fs) => {

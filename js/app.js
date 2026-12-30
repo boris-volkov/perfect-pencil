@@ -542,6 +542,7 @@ const Practice = (() => {
   function rub() { if (drawing()) { rubbing = !rubbing; pen.stale = true; tools(); } }
   function done() {
     if (!drawing()) return;
+    if (engine.lost) return toast('The graphics card is restarting. Try again in a moment.');
     const r = Sketch.grade(engine.strokes.filter(s => !s.rub).map(s => s.raw), target, save[save.kind].level, tones());
     if (r.reject) return toast(r.reject);
     const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
@@ -821,12 +822,13 @@ function shadow(now) {
   if (!s.on) { s.on = true; el.hidden = false; }
 }
 
+for (const [on, type] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'pageshow'], [paper, 'pointerenter']]) on.addEventListener(type, () => { frame.more = 4; }); // coming back: show the page afresh
 function frame(now = performance.now()) {
-  // A few more times than needed: a low-latency canvas may show an older frame until the next one comes.
+  requestAnimationFrame(frame);
+  // A few more times than needed, in case the screen misses one.
   if (engine.dirty) frame.more = 4;
   if (frame.more > 0) { engine.draw(); frame.more--; }
   calm(now); shadow(now);
-  requestAnimationFrame(frame);
 }
 
 try {
