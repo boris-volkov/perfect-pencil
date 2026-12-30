@@ -452,7 +452,7 @@ const Practice = (() => {
   const FLASH = 550, AHEAD = 60; // ms the score stays before it fades, and px past the end of the stroke
   function flash(raw, score) { // where the stroke was heading, since the eye is already going there
     const f = $('flash'), n = raw.length - 1, p = raw[n], area = box();
-    f.textContent = `${score}%`; f.className = 'on';
+    f.textContent = score; f.className = 'on';
     let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
     const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
     const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w * Math.abs(c) + h * Math.abs(s); return { x: p.x + r * c, y: p.y + r * s }; };
