@@ -164,6 +164,15 @@ function grade(raw, target) {
   const m = motion(raw);
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
 
+  let spin = 0;
+  if (target.circle) { // the size is yours to choose: compare with the true circle around the dot, as big as yours is on average
+    const c = target.circle, p = evenly(raw, 240), { turns, swept } = lapsOf(p);
+    if (turns < 0.9) return { reject: 'Go all the way around the dot.' };
+    spin = Math.sign(swept[239]);
+    const r = p.reduce((s, q) => s + dist(q, c) * q.w, 0) / p.reduce((s, q) => s + q.w, 0), path = ellipsePath({ x: c.x, y: c.y, a: r, b: r, rot: 0 });
+    target = { ...target, circle: { ...c, r }, path, length: lengthOf(path) };
+  }
+
   // 240 samples a lap, so loops are measured as finely as a single pass
   const samples = Math.round(240 * (target.closed ? Math.max(1, Math.min(6, total / target.length)) : 1));
   const mine = evenly(raw, samples);
@@ -215,7 +224,7 @@ function grade(raw, target) {
   const cost = costs({ score, mine, m, dips, accuracy, continuity, steady, width,
     off: missed > weighed(strays) ? spread(mine.length, gaps.map(q => [q.i, q.d ** 2])) : strays.map((d, i) => (d * mine[i].w) ** 2),
     shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
-  return { target, cost, parts, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+  return { target, spin, cost, parts, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
     note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
@@ -296,11 +305,14 @@ function diagnose(target, mine, error) {
     const { turns } = lapsOf(mine);
     if (turns < 0.93) return `You only went ${Math.round(turns * 100)}% of the way around.`;
     const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + (nearest(q, own).d * q.w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
-    faults.push([uneven, `Not a true ellipse: it is lopsided by about ${px(uneven)}.`]);
-    faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
-    faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
+    faults.push([uneven, `Not a true ${target.circle ? 'circle' : 'ellipse'}: it is lopsided by about ${px(uneven)}.`]);
+    if (target.circle) {
+      const lie = ['wider than tall', 'longer along ╱ than ╲', 'taller than wide', 'longer along ╲ than ╱'][sector(M.rot, 4)];
+      faults.push([(M.a - M.b) / 1.4, `It is oval: ${px(2 * (M.a - M.b))} ${lie}.`]);
+    } else faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
+    if (!target.circle) faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
     faults.push([Math.hypot(dx, dy), `It should sit ${Math.abs(dx) > Math.abs(dy) ? way(dx, 'further left', 'further right') : way(dy, 'higher', 'lower')}.`]);
-    faults.push([Math.abs(turn) * Math.PI / 180 * (T.a - T.b) * 0.7, `Turn it ${Math.abs(turn).toFixed(0)}° ${turn > 0 ? 'clockwise' : 'counterclockwise'}.`
+    if (!target.circle) faults.push([Math.abs(turn) * Math.PI / 180 * (T.a - T.b) * 0.7, `Turn it ${Math.abs(turn).toFixed(0)}° ${turn > 0 ? 'clockwise' : 'counterclockwise'}.`
       + (target.kind === 'cube' ? ' The short axis follows the edges that leave that face.' : '')]);
   } else {
     const goal = evenly(target.path, 240), third = [0, 0, 0];

@@ -13,19 +13,26 @@ function place(path, box) { // move a path to a random spot that keeps it inside
 }
 
 /* Directions. Strokes have eight, by the way they are drawn: 0 is east, then counterclockwise
- * (1 is north-east, and so on). Ellipses are sorted differently, see NAMES. */
+ * (1 is north-east, and so on). Ellipses are sorted differently, see SORTS. */
 const { sector } = Grade;
 const heading = dir => -(dir * Math.PI / 4 + rand(-0.32, 0.32));
 
 /* Every ellipse goes in all directions, so they are sorted by what does set them apart: size,
  * how round they are, and the way the short axis lies. `span` is the half length of the long
  * axis as a share of the page; higher levels reach further out at both ends. */
-const NAMES = ['small', 'medium size', 'large', 'narrow', 'medium shape', 'round', 'short axis —', 'short axis ╱', 'short axis │', 'short axis ╲'];
+const SORTS = {
+  ellipse: { rows: ['Size', 'Shape', 'Short axis'], groups: [[0, 1, 2], [3, 4, 5], [6, 7, 8, 9]], tries: 2, each: 'size, shape and short axis',
+    names: ['small', 'medium size', 'large', 'narrow', 'medium shape', 'round', 'short axis —', 'short axis ╱', 'short axis │', 'short axis ╲'] },
+  circle: { rows: ['Size', 'Way round'], groups: [[0, 1, 2], [3, 4]], tries: 3, each: 'size and both ways round',
+    names: ['small', 'medium size', 'large', 'clockwise', 'counterclockwise'] },
+};
+SORTS.cube = SORTS.ellipse;
 const SPLIT = { span: [0.14, 0.245], round: [0.545, 0.75] };
 const span = (size, l) => rand(...[[0.115 - 0.005 * l, 0.13], [0.15, 0.235], [0.26, 0.28 + 0.01 * l]][size]);
 const round = (shape, l) => rand(...[[0.44 - 0.028 * l, 0.53 - 0.026 * l], [0.565, 0.73], [0.77, 0.9 + 0.004 * l]][shape]);
 const class3 = (v, [a, b]) => v < a ? 0 : v < b ? 1 : 2;
-/* Which three groups an ellipse belongs to, as places in NAMES. */
+const circleBins = (r, clockwise, box) => [class3(r / Math.min(box.w, box.h), SPLIT.span), clockwise ? 3 : 4];
+/* Which three groups an ellipse belongs to, as places in the names above. */
 function bins(path, box) {
   const e = Grade.ellipseOf(path);
   return [class3(e.a / Math.min(box.w, box.h), SPLIT.span), 3 + class3(e.b / e.a, SPLIT.round), 6 + (sector(e.rot, 4) + 2) % 4];
@@ -131,6 +138,14 @@ const DRILLS = {
       return { path: r.path, closed: true, hints: [0, 45, 90, 135].map(i => r.path[i]) };
     },
   },
+  circle: {
+    name: 'Circles', how: 'Draw a perfect circle around the dot. The arrow shows about how big, and which way to go.',
+    make(level, box, want) {
+      const r = Math.min(box.w, box.h) * span(want[0], level), all = Grade.ellipsePath({ x: 0, y: 0, a: r, b: r, rot: 0 });
+      const { path } = place(all, box), c = { x: path[0].x - r, y: path[0].y, r, clockwise: want[1] === 3 };
+      return { path, closed: true, hidden: true, circle: c, bins: circleBins(r, c.clockwise, box), slack: 1.1 - 0.03 * level, hints: [] };
+    },
+  },
   curve: {
     name: 'Curves', how: 'Follow the curve in one stroke, the way the arrow points.',
     make(level, box, dir) {
@@ -172,13 +187,13 @@ const DRILLS = {
 };
 
 /* dir: 0..7 for strokes. For ellipses, the three groups wanted, see bins. */
-function make(kind, level, box, dir = ways(kind) === 10 ? [1, 4, 6] : 0) {
+function make(kind, level, box, dir = SORTS[kind] ? SORTS[kind].groups.map(g => g[1]) : 0) {
   const t = DRILLS[kind].make(level, box, dir), xs = t.path.map(p => p.x), ys = t.path.map(p => p.y);
   // a curve goes several ways: how much of it goes each way
   if (kind === 'curve' || kind === 'weightcurve') t.mix = Grade.shares(Grade.headings(Grade.evenly(t.path, 240)));
-  return { kind, ...t, dir, bins: t.closed ? bins(t.path, box) : null, length: Grade.lengthOf(t.path),
+  return { kind, ...t, dir, bins: t.bins || (t.closed ? bins(t.path, box) : null), length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
-const ways = kind => ['ellipse', 'cube'].includes(kind) ? 10 : 8;
-root.Drills = { DRILLS, make, ways, bins, NAMES, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
+const ways = kind => SORTS[kind] ? SORTS[kind].names.length : 8;
+root.Drills = { DRILLS, make, ways, SORTS, circleBins, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);
