@@ -421,10 +421,10 @@ const Practice = (() => {
     $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
 
-  const FLASH = 1100; // ms the score stays by the pen before it fades
+  const FLASH = 550; // ms the score stays by the pen before it fades
   function flash(p, score) { // above the pen, clear of the hand, or below it near the top edge
     const f = $('flash'), top = document.querySelector('header').offsetHeight + 8;
-    f.textContent = `${score}%`; f.className = 'on' + (score >= PASS ? ' good' : '');
+    f.textContent = `${score}%`; f.className = 'on';
     const w = f.offsetWidth, h = f.offsetHeight, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), y = p.y - h - 30;
     f.style.transform = `translate(${x}px, ${y < top ? p.y + 30 : y}px)`;
     clearTimeout(flash.t); flash.t = setTimeout(unflash, FLASH);
