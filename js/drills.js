@@ -67,10 +67,11 @@ function wave(level, L, dir) {
 
 const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * d });
 
-/* Gives a path a thickness that swells and narrows, more often at higher levels. */
-function ribbon(level, path) {
+/* Gives a path a thickness that swells and narrows, more often at higher levels. With an
+ * even width given, it stays at that all the way: one tilt, held. */
+function ribbon(level, path, even) {
   const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
-  const w = Array.from({ length: knots }, (_, i) => (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it
+  const w = Array.from({ length: knots }, (_, i) => even || (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it
   const width = path.map((_, i) => {
     const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
     return w[k] + (w[k + 1] - w[k]) * e;
@@ -128,7 +129,9 @@ const DRILLS = {
     make(level, box, dir) {
       const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * Math.min(0.95, 0.2 + 0.1 * level);
       const t = heading(dir);
-      return ribbon(level, place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path);
+      const path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path;
+      // levels 1 to 3 hold a single width, from a wider choice each time; then the swells begin
+      return level < 4 ? ribbon(level, path, rand(5, 8 + 4 * level)) : ribbon(level - 3, path);
     },
   },
   weightcurve: {
