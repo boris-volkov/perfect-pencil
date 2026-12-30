@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
-const RED = '#b8141e', GUIDE = '#0d6388', LEAD = '#232226';
+const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#232226';
 const HOVER = true; // a pen held just above the page leaves the faintest mark
 const HOVER_WAIT = 400; // ms after lifting before it does, so moving to the next line leaves no link
 let engine, mode = 'draw', white = false;
@@ -353,7 +353,7 @@ const Practice = (() => {
   function drawCube(g) {
     const poly = f => { g.beginPath(); f.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.closePath(); };
     const [face] = target.faces;
-    poly(face); g.fillStyle = 'rgba(214,240,248,.5)'; g.fill();
+    poly(face); g.fillStyle = 'rgba(255,250,240,.38)'; g.fill();
     g.lineJoin = 'round'; for (const f of target.faces) { poly(f); g.stroke(); }
     if (!result) return; // the construction: diagonals find the centre, the circle touches each edge's true middle
     g.save(); g.lineWidth = 1; g.globalAlpha = 0.6; g.setLineDash([4, 4]); g.beginPath();
@@ -370,7 +370,7 @@ const Practice = (() => {
     const v = result.motion.speed, n = v.length - 1, floor = h - 2;
     const x = i => i / n * w, y = s => floor - s / result.motion.top * (h - 8);
     g.beginPath(); g.moveTo(0, floor); v.forEach((s, i) => g.lineTo(x(i), y(s))); g.lineTo(w, floor); g.closePath();
-    g.fillStyle = '#c9c7cd'; g.fill();
+    g.fillStyle = '#cfc8bb'; g.fill();
     for (const d of result.dips) { // speed lost, pooled between the humps
       g.beginPath();
       for (let i = d.from; i <= d.to; i++) g.lineTo(x(i), y(result.water[i]));

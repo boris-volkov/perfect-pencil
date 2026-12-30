@@ -93,6 +93,8 @@ function ink(pressure, tilt) {
 /* ---- turning pointer samples into stamps ------------------------------- */
 const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 
+const hold = q => 0.5 * Math.min(1, 5 / q.a); // passes left by resting, see rest()
+
 class Stroke {
   constructor(white) { this.white = white; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; this.rested = 0; this.peak = null; }
 
@@ -125,16 +127,17 @@ class Stroke {
     if (this.moved >= 0.5) this.curve(this.mid, this.prev, this.prev);
     // A tap or a tiny mark never slides a whole patch length: make up the difference.
     const short = 1 - this.moved / (2 * this.peak.a);
-    if (short > 0) this.stamp(this.peak, 0.5 * short);
+    if (short > 0) this.stamp(this.peak, (1 - hold(this.peak)) * short);
   }
 
   /* Setting the lead down marks the paper before it moves. Half a pass is what the start
-   * of a line would otherwise be missing, so long strokes get no blob. */
+   * of a line would otherwise be missing, so long strokes get no blob. Broad patches get
+   * less, since theirs would show as a dark wedge where the shading begins. */
   rest(q) {
     if (this.moved > q.a) return;
     const lead = push(q.pr);
     if (lead <= this.rested) return;
-    this.stamp(q, 0.5 * (1 - this.rested / lead)); this.rested = lead;
+    this.stamp(q, hold(q) * (1 - this.rested / lead)); this.rested = lead;
   }
 
   curve(p0, p1, p2) { // quadratic from p0 to p2 with control p1
@@ -360,7 +363,7 @@ function drawTip(canvas, tilt, pressure, white) {
   const k = contact(th, pressure), s = Math.sin(th), c = Math.cos(th);
   const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
   g.setTransform(d, 0, 0, d, 0, 0);
-  g.fillStyle = '#a9dcec'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#97a1ac'; g.fillRect(0, 0, w, h);
   g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
   const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
   const on = t => [radius(t), height(t)];
