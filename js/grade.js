@@ -31,8 +31,10 @@ const HARSH = {
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
-  WIDTH: 0.24,    // thickness error, as a share of (target + 8 px), that scores 37; higher = kinder
-  GIVE: 1,        // px of thickness error that is free
+  WIDTH: 0.42,    // thickness error that scores 37, as a log ratio: about 60% too thick or 38% too thin; higher = kinder
+  GIVE: 0.05,     // ratio of thickness error that is free
+  FINE: 4,        // px added to both sides of that ratio: a slip on a thin line is hard to see
+  SEEN: 0.92,     // how much of the mark's full width the eye takes in, since its edges fade out
   WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
   WEIGHT: 0.65,   // accuracy's share of the total (geometric mean)
 };
@@ -341,20 +343,23 @@ function costs({ score, mine, m, dips, accuracy, continuity, steady, width, off,
 /* Thickness of the mark across the direction of travel, compared along the target. */
 function thickness(target, mine, goal) {
   const n = mine.length - 1, drawn = mine.map((q, i) => {
-    const p = mine[Math.max(0, i - 4)], r = mine[Math.min(n, i + 4)], d = dist(p, r) || 1, l = Math.hypot(q.lx, q.ly) || 1;
+    const p = mine[Math.max(0, i - 6)], r = mine[Math.min(n, i + 6)], d = dist(p, r) || 1, l = Math.hypot(q.lx, q.ly) || 1;
     const across = (q.lx * (r.y - p.y) - q.ly * (r.x - p.x)) / d / l, along = (q.lx * (r.x - p.x) + q.ly * (r.y - p.y)) / d / l;
-    return 2 * Math.hypot(q.a * across, q.b * along);
-  });
+    return 2 * HARSH.SEEN * Math.hypot(q.a * across, q.b * along);
+  }), smooth = blur(drawn, 3); // the pencil evens out sensor jitter as it draws, so allow for it here too
   const want = [], got = [], near = [], at = goal.slice(), m = goal.length - 1;
   goal.forEach((g, i) => {
     const u = i / m * (target.width.length - 1), k = Math.min(target.width.length - 2, u | 0);
     want.push(target.width[k] + (target.width[k + 1] - target.width[k]) * (u - k));
     let best = 0; for (let j = 1; j <= n; j++) if (dist(mine[j], g) < dist(mine[best], g)) best = j;
-    got.push(drawn[best]); near.push(best);
+    got.push(smooth[best]); near.push(best);
   });
   if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at, near]) a.reverse(); // in the order it was drawn
-  // In pixels, not as a ratio: 2 px too thick is a small slip on a thin part and a tiny one on a thick part.
-  const off = want.map((v, i) => { const d = got[i] - v; return Math.sign(d) * Math.max(0, Math.abs(d) - HARSH.GIVE) / (v + 8); });
+  // As a ratio, because that is how tilt works: each degree changes the thickness by about an eighth,
+  // whether the line is medium or thick. So the same slip of the hand costs the same anywhere.
+  // The very ends count for less, since the pencil turns a little as it lands and lifts.
+  const off = want.map((v, i) => { const d = Math.log((got[i] + HARSH.FINE) / (v + HARSH.FINE));
+    return Math.sign(d) * Math.max(0, Math.abs(d) - HARSH.GIVE) * Math.min(1, (Math.min(i, m - i) + 2) / 12); });
   const score = 100 * Math.exp(-((Math.sqrt(off.reduce((s, v) => s + v * v, 0) / off.length) / HARSH.WIDTH) ** 1.25));
   let worst = 0; const run = 40; // the stretch that was furthest out
   const mean = (a, i) => a.slice(i, i + run).reduce((s, v) => s + v, 0) / run;

@@ -80,7 +80,7 @@ function ribbon(level, path, even) {
   const k = Pencil.contact(58 * Math.PI / 180, 0.5);
   path.forEach((_, i) => {
     const a = path[Math.max(0, i - 3)], b = path[Math.min(240, i + 3)], t = Math.atan2(b.y - a.y, b.x - a.x) - Drills.lean;
-    width[i] = Math.min(width[i], 2 * Math.hypot(k.a * Math.sin(t), k.b * Math.cos(t)));
+    width[i] = Math.min(width[i], 2 * Grade.HARSH.SEEN * Math.hypot(k.a * Math.sin(t), k.b * Math.cos(t)));
   });
   // Ease into and out of such narrow spots instead of pinching.
   for (let i = 1; i < 241; i++) width[i] = Math.min(width[i], width[i - 1] + 0.12);
