@@ -5,9 +5,11 @@ const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#1c1d20';
-let engine, mode = 'draw', white = false;
-try { white = localStorage.getItem('perfect-pencil-white') === '1'; } catch (e) {}
-const isWhite = () => white && mode === 'draw'; // practice is graded in black
+let engine, mode = 'draw', chosen = 0;
+const RACK = [0, 4, 1, 2, 3]; // the order the pencils are shown in
+try { chosen = Number(localStorage.getItem('perfect-pencil-lead') ?? (localStorage.getItem('perfect-pencil-white') === '1' ? 4 : 0)); } catch (e) {}
+if (!Pencil.PENCILS[chosen]) chosen = 0;
+const inHand = () => mode === 'draw' ? chosen : 0; // practice is graded in black
 document.documentElement.style.setProperty('--paper', `rgb(${Pencil.PAPER})`);
 
 const toast = text => {
@@ -72,7 +74,7 @@ paper.addEventListener('pointerdown', e => {
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
-  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
+  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(inHand()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
   if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
 });
@@ -88,7 +90,7 @@ function level(a) {
   let i = all.length - 1; while (i > 0 && all[i].pressure < firm * 0.85) i--;
   if (last.pressure > firm * 0.6 || last.t - all[i].t > LIFT) return;
   for (let k = i + 1; k < all.length; k++) { all[k] = { ...all[k], pressure: all[i].pressure }; a.raw[k] = record(all[k], a.type); }
-  engine.restore(); a.data = []; a.stroke = new Stroke(isWhite());
+  engine.restore(); a.data = []; a.stroke = new Stroke(inHand());
   all.forEach(p => a.stroke.add(p));
 }
 
@@ -126,7 +128,7 @@ function landed(a) {
 }
 function land(a, more) {
   const { all } = a.landing, top = Math.max(...all.map(p => p.pressure));
-  engine.restore(); a.data = []; a.stroke = new Stroke(isWhite());
+  engine.restore(); a.data = []; a.stroke = new Stroke(inHand());
   a.points = all.map(p => ({ ...p, pressure: top })); a.points.forEach(p => a.stroke.add(p));
   all.forEach((p, i) => { a.raw[i] = record({ ...p, pressure: top }, a.type); });
   flush(a);
@@ -210,13 +212,15 @@ function redo() {
   const s = !pen.active && page.redo.pop();
   if (s) { engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
 }
-function setWhite(on) {
+$('lead').innerHTML = RACK.map((id, i) => { const { name, color } = Pencil.PENCILS[id];
+  return `<button data-pencil="${id}" title="${name} (${i + 1})" aria-label="${name}"><i style="background:rgb(${color})"></i></button>`; }).join('');
+function pick(id) {
   if (pen.active) return;
-  white = on; pen.stale = true;
-  $('black').setAttribute('aria-pressed', !on); $('white').setAttribute('aria-pressed', on);
-  try { localStorage.setItem('perfect-pencil-white', on ? '1' : '0'); } catch (e) {}
+  chosen = id; pen.stale = true;
+  for (const b of document.querySelectorAll('#lead button')) b.setAttribute('aria-pressed', Number(b.dataset.pencil) === id);
+  try { localStorage.setItem('perfect-pencil-lead', id); } catch (e) {}
 }
-$('black').onclick = () => setWhite(false); $('white').onclick = () => setWhite(true);
+for (const b of document.querySelectorAll('#lead button')) b.onclick = () => pick(Number(b.dataset.pencil));
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('clear').onclick = () => {
   page.cleared = page.strokes; page.strokes = []; page.redo = [];
@@ -477,7 +481,10 @@ $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () 
 addEventListener('keydown', e => {
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-  if (mode === 'draw' && e.key.toLowerCase() === 'x' && !e.ctrlKey && !e.metaKey && engine) setWhite(!white);
+  if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
+    else if (RACK[e.key - 1] !== undefined) pick(RACK[e.key - 1]);
+  }
   if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); Practice.next(); }
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) Practice.next(true);
@@ -505,7 +512,7 @@ function calm(now) {
   if (!far && !pen.stale) return;
   const e = 1 - Math.exp(-dt / CALM.EASE);
   g.tilt += (g.toTilt - g.tilt) * e; g.pressure += (g.toPressure - g.pressure) * e;
-  drawTip(tipCanvas, g.tilt, g.pressure, isWhite());
+  drawTip(tipCanvas, g.tilt, g.pressure, inHand());
   const k = contact(g.toTilt, g.toPressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v), set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
   set('tilt', Math.round(g.toTilt * 180 / Math.PI) + '°');
   set('press', g.toPressure ? `${Math.max(5, Math.round(g.toPressure * 20) * 5)}% pressure` : 'hovering');
@@ -520,7 +527,7 @@ function frame(now = performance.now()) {
 }
 
 try {
-  bar(); engine = new Engine(paper); setWhite(white); buttons(); engine.load([sample()]); openStore(); frame();
+  bar(); engine = new Engine(paper); pick(chosen); buttons(); engine.load([sample()]); openStore(); frame();
 } catch (e) {
   $('hello').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
   console.error(e);

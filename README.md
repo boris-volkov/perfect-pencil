@@ -8,7 +8,7 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.h
 
 The lead is a solid of revolution with a sharp tip and flaring sides, defined by how fast the touching point travels up the side as you lean. The paper is slightly soft, which is why a pencil this slim can leave such a wide mark. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
 
-Black and white pencils (press X to swap) on toned paper. Whichever went down last shows most, muddied by what is under it.
+Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps black and white). Layers mix like pigment, with the newest showing most: yellow over blue turns green.
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
@@ -32,7 +32,7 @@ Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to u
 | Want to change | Look at |
 | --- | --- |
 | Tip shape, darkness, layering, paper texture | `LEAD` in `js/pencil.js` |
-| Paper and pencil colors | `PAPER`, `BLACK`, `WHITE` in `js/pencil.js` |
+| Paper and pencil colors | `PAPER` and `PENCILS` in `js/pencil.js` |
 | How harsh the grader is | `HARSH` in `js/grade.js` |
 | Target shapes and difficulty | `js/drills.js` |
 
