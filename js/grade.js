@@ -164,7 +164,8 @@ function grade(raw, target) {
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
-  const error = Math.max(weighed(hits.map(h => h.d)), rms(goal.map(q => nearest(q, mine).d)));
+  const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
+  const error = Math.max(weighed(strays), missed);
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
@@ -172,8 +173,9 @@ function grade(raw, target) {
   const own = target.closed && ellipseOf(mine), ref = own ? evenly(ellipsePath(own), 240) : goal;
   const near = own ? mine.map(q => nearest(q, ref)) : hits;
   const { found: dips, level: water } = hesitations(m, ref, target.closed);
-  const cost = d => HARSH.STOP * (Math.max(0, d - HARSH.DIP) / (1 - HARSH.DIP)) ** 1.2;
-  const continuity = 100 * dips.reduce((k, d) => k * (1 - cost(d.loss) * d.w), 1);
+  const cost0 = d => HARSH.STOP * (Math.max(0, d - HARSH.DIP) / (1 - HARSH.DIP)) ** 1.2;
+  const cost1 = d => cost0(d.loss) * d.w;
+  const continuity = 100 * dips.reduce((k, d) => k * (1 - cost1(d)), 1);
 
   // wobble: the fast-changing part of the sideways error
   const side = mine.map((q, i) => {
@@ -189,7 +191,10 @@ function grade(raw, target) {
   const width = target.width && thickness(target, mine, goal);
   if (width) score = score ** (1 - HARSH.WIDTH_SHARE) * width.score ** HARSH.WIDTH_SHARE;
   score = Math.round(score);
-  return { target, score, letter: letter(score), accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+  const cost = costs({ score, mine, m, dips, accuracy, continuity, steady, width,
+    off: missed > weighed(strays) ? spread(mine.length, gaps.map(q => [q.i, q.d ** 2])) : strays.map((d, i) => (d * mine[i].w) ** 2),
+    shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
+  return { target, cost, score, letter: letter(score), accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
     note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
@@ -295,6 +300,41 @@ function diagnose(target, mine, error) {
   return faults.sort((p, q) => q[0] - p[0])[0][1];
 }
 
+const spread = (n, pairs) => { const out = new Array(n).fill(0); for (const [i, v] of pairs) out[Math.min(n - 1, i)] += v; return out; };
+
+/* Where the points went. The total is a product of powers, so its logarithm is a sum: each
+ * part's share of the lost points is its share of that sum, and inside a part each spot's
+ * share is its share of the squared error (or of the hesitation it belongs to). */
+function costs({ score, mine, m, dips, accuracy, continuity, steady, width, off, shake, dip }) {
+  const n = mine.length, W = width ? HARSH.WIDTH_SHARE : 0, F = (1 - HARSH.WEIGHT) * (1 - W);
+  const along = [0]; m.pos.forEach((q, i) => i && along.push(along[i - 1] + dist(q, m.pos[i - 1])));
+  const stalls = [];
+  for (const d of dips) for (let i = d.from; i <= d.to; i++) stalls.push([Math.round(along[i] / along[along.length - 1] * (n - 1)), dip(d) / (d.to - d.from + 1)]);
+  const parts = [ // [which bar, exponent, score, error at each spot]
+    ['accuracy', HARSH.WEIGHT * (1 - W), accuracy, off],
+    ['flow', F * (1 - HARSH.STEADY), continuity, spread(n, stalls)],
+    ['flow', F * HARSH.STEADY, steady, shake],
+    ['thickness', W, width ? width.score : 100, width ? spread(n, width.near.map((i, k) => [i, width.off[k]])) : []],
+  ].map(([name, power, s, at]) => ({ name, log: -power * Math.log(Math.max(0.5, s) / 100), at }));
+  const all = parts.reduce((s, p) => s + p.log, 0) || 1, lost = { accuracy: 0, flow: 0, thickness: 0 }, spots = {};
+  for (const name in lost) spots[name] = new Array(n).fill(0);
+  for (const p of parts) {
+    const points = (100 - score) * p.log / all, sum = p.at.reduce((s, v) => s + v, 0);
+    lost[p.name] += points;
+    if (sum > 0) p.at.forEach((v, i) => { spots[p.name][i] += points * v / sum; });
+  }
+  const run = Math.min(n, 36); let best = { points: 0, from: 0, to: 0, why: '' }; // 15% of the way along, or of one lap
+  for (let i = 0; i + run <= n; i += 2) {
+    const by = Object.entries(spots).map(([name, v]) => [name, v.slice(i, i + run).reduce((s, x) => s + x, 0)]);
+    const points = by.reduce((s, b) => s + b[1], 0);
+    if (points > best.points) best = { points, from: i, to: i + run - 1, why: by.sort((a, b) => b[1] - a[1])[0][0] };
+  }
+  const at = i => spots.accuracy[i] + spots.flow[i] + spots.thickness[i], little = best.points * 0.01;
+  while (best.to - best.from > 8 && at(best.from) < little) best.from++; // close in on the mistake itself
+  while (best.to - best.from > 8 && at(best.to) < little) best.to--;
+  return { lost, worst: best };
+}
+
 /* Thickness of the mark across the direction of travel, compared along the target. */
 function thickness(target, mine, goal) {
   const n = mine.length - 1, drawn = mine.map((q, i) => {
@@ -302,14 +342,14 @@ function thickness(target, mine, goal) {
     const across = (q.lx * (r.y - p.y) - q.ly * (r.x - p.x)) / d / l, along = (q.lx * (r.x - p.x) + q.ly * (r.y - p.y)) / d / l;
     return 2 * Math.hypot(q.a * across, q.b * along);
   });
-  const want = [], got = [], at = goal.slice(), m = goal.length - 1;
+  const want = [], got = [], near = [], at = goal.slice(), m = goal.length - 1;
   goal.forEach((g, i) => {
     const u = i / m * (target.width.length - 1), k = Math.min(target.width.length - 2, u | 0);
     want.push(target.width[k] + (target.width[k + 1] - target.width[k]) * (u - k));
     let best = 0; for (let j = 1; j <= n; j++) if (dist(mine[j], g) < dist(mine[best], g)) best = j;
-    got.push(drawn[best]);
+    got.push(drawn[best]); near.push(best);
   });
-  if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at]) a.reverse(); // in the order it was drawn
+  if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at, near]) a.reverse(); // in the order it was drawn
   const off = want.map((v, i) => Math.log((got[i] + 2) / (v + 2))); // +2: a pixel matters less than a proportion on hairlines
   const score = 100 * Math.exp(-((Math.sqrt(off.reduce((s, v) => s + v * v, 0) / off.length) / HARSH.WIDTH) ** 1.25));
   let worst = 0; const run = 40; // the stretch that was furthest out
@@ -317,7 +357,7 @@ function thickness(target, mine, goal) {
   for (let i = 0; i + run <= off.length; i += 5) if (Math.abs(mean(off, i)) > Math.abs(mean(off, worst))) worst = i;
   const where = worst < 60 ? 'near the start' : worst > 140 ? 'near the end' : 'in the middle', px = v => v < 10 ? v.toFixed(1) : Math.round(v);
   const thin = mean(off, worst) < 0;
-  return { score, want, got, at,
+  return { score, want, got, at, near, off: off.map(v => v * v),
     note: score > 92 ? 'Thickness is spot on.' : `Too ${thin ? 'thin' : 'thick'} ${where}: ${px(mean(got, worst))} px, not ${px(mean(want, worst))}. ${thin ? 'Tilt more' : 'More upright'} there.` };
 }
 

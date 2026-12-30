@@ -267,7 +267,8 @@ const Practice = (() => {
     for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
     $('graph-title').textContent = result.width ? 'Thickness along the line' : 'Speed through the stroke';
     for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow], ['width', result.width ? result.width.score : 0]]) {
-      $('bar-' + id).style.width = v + '%'; $('num-' + id).textContent = Math.round(v);
+      const lost = Math.round(result.cost.lost[{ acc: 'accuracy', flow: 'flow', width: 'thickness' }[id]]);
+      $('bar-' + id).style.width = v + '%'; $('num-' + id).innerHTML = `${Math.round(v)}<em>${lost ? '−' + lost : ''}</em>`;
     }
     $('probe').textContent = ''; graph();
     if (extra) toast(extra);
@@ -300,6 +301,7 @@ const Practice = (() => {
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
     if (target.faces) drawCube(g);
+    if (result) costliest(g);
     if (target.axis) {
       const [a, b] = target.axis;
       g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); dot(a, 4, GUIDE); dot(b, 4, GUIDE);
@@ -335,6 +337,21 @@ const Practice = (() => {
     for (const [a, b] of [[face[0], face[2]], [face[1], face[3]], [t[0], t[2]], [t[1], t[3]]]) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
     g.stroke(); g.restore(); g.fillStyle = GUIDE;
     for (const p of t) { g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); }
+  }
+
+  function costliest(g) { // highlight the stretch that lost the most points, and say why
+    const { points, from, to, why } = result.cost.worst;
+    if (points < 2) return;
+    const p = result.mine.slice(from, to + 1), mid = p[p.length >> 1], a = p[0], b = p[p.length - 1], d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    g.save(); g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q.x, q.y));
+    g.strokeStyle = RED; g.globalAlpha = 0.22; g.lineWidth = 34; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); g.globalAlpha = 1;
+    const text = `−${Math.round(points)} ${why}`, all = result.mine, cx = all.reduce((s, q) => s + q.x, 0) / all.length, cy = all.reduce((s, q) => s + q.y, 0) / all.length;
+    let nx = -(b.y - a.y) / d, ny = (b.x - a.x) / d; if (nx * (mid.x - cx) + ny * (mid.y - cy) < 0) { nx = -nx; ny = -ny; }
+    g.font = '30px "Covered By Your Grace", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = RED;
+    const w = g.measureText(text).width / 2, r = 36 + w * Math.abs(nx), area = box();
+    const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    g.fillText(text, keep(mid.x + nx * r, area.x + w, area.x + area.w - w), keep(mid.y + ny * r, area.y, area.y + area.h));
+    g.restore();
   }
 
   function ribbon(g) { // the outline of the mark you are asked to make
