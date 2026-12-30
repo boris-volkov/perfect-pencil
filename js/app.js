@@ -135,6 +135,7 @@ function feed(e) {
   for (const s of list.length ? list : [e]) {
     // Older than what is drawn: already taken from an early channel (see below), or not touching yet.
     if (a.last && s.timeStamp < a.last.t && (a.early || !(s.pressure > 0))) continue;
+    if (a.last && s.pointerType === 'pen' && !(s.pressure > 0)) continue; // a leftover from hovering
     const p = read(s);
     if (a.last) p.t = Math.max(p.t, a.last.t + 0.01);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
@@ -219,6 +220,8 @@ function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); e
 
 paper.addEventListener('pointermove', e => {
   if (pen.active && e.pointerType === 'pen' && e.pointerId === pen.active.id && !e.buttons && !(e.pressure > 0)) {
+    // Firefox delivers one last hover event just after the pen lands. Only a pen that stays up has lifted.
+    if (e.timeStamp - pen.active.last.t < 40) return log.say('stale hover, ignored');
     log.say('lifted without a pointerup'); finish({ type: 'lost', pointerId: e.pointerId, timeStamp: e.timeStamp });
   }
   if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }

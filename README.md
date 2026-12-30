@@ -12,6 +12,10 @@ Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps 
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
+### Firefox and drawing tablets
+
+Firefox hides the first 10 px or so of every pen stroke ([bug 1716355](https://bugzilla.mozilla.org/show_bug.cgi?id=1716355)). The app fills the gap with its best guess. To shrink it, set `dom.w3c_pointer_events.scroll_by_pen.enabled` to `false` in `about:config`; the pen then no longer scrolls pages by dragging.
+
 ## Practice
 
 Lines, ellipses, axes, curves, weighted lines, weighted curves, and cubes, ten levels each. In the weighted drills you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). In Axes you get only the minor axis and choose the length; the grader compares you with the true ellipse of that length. In Cubes you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Every target has a direction: eight for strokes, by the way they are drawn, and four for ellipses, by the way they lie. A direction is cleared when your last tries there (up to three) average 75, and clearing them all moves you up. The rose in the panel shows your long-run skill in each.
