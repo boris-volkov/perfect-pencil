@@ -33,15 +33,16 @@ header [aria-pressed=true] { box-shadow: inset 0 -3px var(--cream); border-radiu
 #tip b { font-size: 18px; }
 [data-mode=practice] #press { display: none; }
 [data-mode=practice] #tip { left: auto; right: 16px; width: 180px; }
-@media (max-height: 709px) { [data-mode=practice] #tip { display: none; } }
+@media (max-height: 779px) { [data-mode=practice] #tip { display: none; } }
 
 #panel { position: fixed; right: 16px; top: calc(var(--bar, 52px) + 16px); width: 300px; background: #fff; border: 2px solid var(--lead); border-radius: 6px; padding: 14px 16px; }
 .level { display: flex; align-items: center; gap: 10px; }
 .level label { margin-left: auto; font-size: 14px; display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
 input { accent-color: var(--red); width: 18px; height: 18px; }
-#pips { display: flex; gap: 4px; }
-#pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--red); }
-#pips .on { background: var(--red); }
+#pips { font-size: 14px; color: var(--soft); }
+.ways { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: end; margin-top: 10px; font-size: 14px; }
+#rose { display: block; width: 92px; height: 92px; }
+#rose path { fill: #b9b1a4; } #rose .on { fill: var(--red); } #rose .ring { fill: none; stroke: #b9b1a4; stroke-dasharray: 3 3; }
 #ready { padding: 8px 0 2px; }
 #best { color: var(--soft); font-size: 14px; margin-top: 4px; }
 .mark { display: grid; grid-template-columns: 78px 1fr; align-items: center; min-height: 100px; }
@@ -61,7 +62,7 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
 .next { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; align-items: center; font-size: 15px; }
 .next button { border: 2px solid var(--lead); }
 #next { background: var(--lead); color: #fff; }
-#history { display: flex; align-items: flex-end; gap: 3px; height: 30px; margin-top: 12px; border-bottom: 2px solid var(--lead); }
+#history { display: flex; align-items: flex-end; gap: 3px; height: 26px; margin-top: 6px; border-bottom: 2px solid var(--lead); }
 #history:empty { display: none; }
 #history i { flex: 0 1 11px; background: #b9b1a4; }
 #history .good { background: var(--red); }
@@ -78,6 +79,6 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
   #panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-width: 2px 0 0; border-radius: 0; padding: 8px 16px 12px; }
   [data-mode=practice] #tip { display: none; }
   .mark { min-height: 74px; grid-template-columns: 62px 1fr; } #letter { font-size: 78px; }
-  dl { margin: 2px 0 6px; } #speed { height: 60px; } #history { display: none; }
+  dl { margin: 2px 0 6px; } #speed { height: 60px; } .ways { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

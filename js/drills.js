@@ -12,15 +12,21 @@ function place(path, box) { // move a path to a random spot that keeps it inside
   return { path: path.map(p => ({ x: (p.x - x0) * k + dx, y: (p.y - y0) * k + dy })), k, dx: dx - x0 * k, dy: dy - y0 * k };
 }
 
+/* Directions. Strokes have eight, by the way they are drawn: 0 is east, then counterclockwise
+ * (1 is north-east, and so on). Ellipses have four, by the way the long axis lies. */
+const sector = (angle, n) => ((Math.round(-angle / (Math.PI / 4)) % n) + n) % n; // screen angles run clockwise
+const heading = dir => -(dir * Math.PI / 4 + rand(-0.32, 0.32));
+const across = path => sector(Grade.ellipseOf(path).rot, 4);
+
 /* A cube of half-width 1 seen by a real camera, and the circle inscribed in one face.
  * Higher levels: stronger perspective, more foreshortened faces, and from 4 up it tumbles. */
-function cube(level) {
+function cube(level, dir) {
   const D = 9 - 0.5 * level, lo = 0.6 - 0.045 * level, hi = 0.95 - 0.04 * level;
   const see = p => ({ x: p[0] / p[2], y: p[1] / p[2] });
   let best;
-  for (let tries = 0; tries < 300; tries++) {
+  for (let tries = 0; tries < 600; tries++) {
     const yaw = rand(0.3, 1.27), pitch = pick([-1, 1, 1]) * rand(0.2, 0.75);
-    const roll = level < 4 ? 0 : rand(-1, 1) * Math.PI * Math.min(1, (level - 3) / 4);
+    const roll = level < 4 && tries < 150 ? 0 : rand(-1, 1) * Math.PI * Math.min(1, Math.max(1, level - 3) / 4); // upright if that direction allows
     const turn = ([x, y, z]) => {
       [x, z] = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)];
       [y, z] = [y * Math.cos(pitch) - z * Math.sin(pitch), y * Math.sin(pitch) + z * Math.cos(pitch)];
@@ -39,22 +45,24 @@ function cube(level) {
     best = { faces: [f, ...faces.filter(g => g !== f)].map(square), // the shaded face comes first
       touch: [[1, 0], [0, 1], [-1, 0], [0, -1]].map(p => see(f.at(...p))),
       circle: Array.from({ length: 181 }, (_, i) => see(f.at(Math.cos(i * Math.PI / 90), Math.sin(i * Math.PI / 90)))) };
-    if (fits.length) break;
+    if (fits.length && across(best.circle.map(p => ({ x: p.x * 1000, y: p.y * 1000 }))) === dir) break;
   }
   return best;
 }
 
-/* A random smooth curve of length L that bends more at higher levels. */
-function wave(level, L) {
-  const waves = 0.5 + level * 0.17, dir = rand(0, 6.28);
+/* A random smooth curve of length L, ending in the given direction from its start, that
+ * bends more at higher levels. */
+function wave(level, L, dir) {
+  const waves = 0.5 + level * 0.17;
   const w1 = rand(0.8, 1.2) * waves, a1 = pick([-1, 1]) * rand(0.6, 0.75 + 0.06 * level), p1 = rand(0, 6.28);
   const a2 = level > 3 ? rand(0, 0.05 * level) : 0, p2 = rand(0, 6.28);
   let x = 0, y = 0; const pts = [{ x, y }];
   for (let i = 1; i <= 240; i++) {
-    const s = i / 240, th = dir + a1 * Math.sin(6.28 * w1 * s + p1) + a2 * Math.sin(6.28 * w1 * 1.9 * s + p2);
+    const s = i / 240, th = a1 * Math.sin(6.28 * w1 * s + p1) + a2 * Math.sin(6.28 * w1 * 1.9 * s + p2);
     x += Math.cos(th) * L / 240; y += Math.sin(th) * L / 240; pts.push({ x, y });
   }
-  return pts;
+  const end = pts[240], turn = heading(dir) - Math.atan2(end.y, end.x), c = Math.cos(turn), s = Math.sin(turn);
+  return pts.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
 }
 
 const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * d });
@@ -67,24 +75,30 @@ function ribbon(level, path) {
     const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
     return w[k] + (w[k + 1] - w[k]) * e;
   });
+  // Along the way the pencil leans even a steep tilt makes a narrow mark: ask only for what fits.
+  const k = Pencil.contact(58 * Math.PI / 180, 0.5);
+  path.forEach((_, i) => {
+    const a = path[Math.max(0, i - 3)], b = path[Math.min(240, i + 3)], t = Math.atan2(b.y - a.y, b.x - a.x) - Drills.lean;
+    width[i] = Math.min(width[i], 2 * Math.hypot(k.a * Math.sin(t), k.b * Math.cos(t)));
+  });
   return { path, width, slack: 2, hints: [] };
 }
 
 const DRILLS = {
   line: {
-    name: 'Lines', how: 'Join the two dots in one stroke.',
-    make(level, box) {
-      const L = Math.min(box.w, box.h * 1.6) * (0.35 + 0.06 * level) * rand(0.85, 1), t = rand(0, Math.PI);
+    name: 'Lines', how: 'Join the dots in one stroke, the way the arrow points.',
+    make(level, box, dir) {
+      const L = Math.min(box.w, box.h * 1.6) * (0.35 + 0.06 * level) * rand(0.85, 1), t = heading(dir);
       const { path } = place([{ x: 0, y: 0 }, { x: L * Math.cos(t), y: L * Math.sin(t) }], box);
       return { path, hints: path };
     },
   },
   ellipse: {
     name: 'Ellipses', how: 'Follow the ellipse. More than one lap is fine.',
-    make(level, box) {
+    make(level, box, dir) {
       const a0 = Math.min(box.w, box.h) * (0.18 + 0.026 * level) * rand(0.85, 1);
       const b0 = a0 * rand(Math.max(0.2, 0.75 - 0.06 * level), 0.92 - 0.04 * level);
-      const rot = rand(-1, 1) * Math.PI / 2 * Math.min(1, level / 5);
+      const rot = heading(dir);
       const at = (a, b, t) => ({ x: a * Math.cos(t) * Math.cos(rot) - b * Math.sin(t) * Math.sin(rot),
         y: a * Math.cos(t) * Math.sin(rot) + b * Math.sin(t) * Math.cos(rot) });
       const r = place(Array.from({ length: 181 }, (_, i) => at(a0, b0, i * Math.PI / 90)), box);
@@ -93,41 +107,41 @@ const DRILLS = {
   },
   axis: {
     name: 'Axes', how: 'The line is the short axis. Draw an ellipse across it, as long as you like.',
-    make(level, box) {
+    make(level, box, dir) {
       const b = Math.min(box.w, box.h) * (0.09 + 0.012 * level) * rand(0.85, 1);
-      const rot = pick([0, Math.PI / 2]) + rand(-1, 1) * Math.PI / 4 * Math.min(1, level / 4);
+      const rot = heading(dir);
       // a stand-in length, to keep clear of the edges; the grader swaps in the length you drew
       const { path } = place(Grade.ellipsePath({ x: 0, y: 0, a: b * 1.9, b, rot }), box);
       return { path, closed: true, hidden: true, slack: 2.2 - 0.12 * level, hints: [], axis: [path[45], path[135]] };
     },
   },
   curve: {
-    name: 'Curves', how: 'Follow the curve in one stroke.',
-    make(level, box) {
-      const pts = wave(level, (box.w + box.h) * (0.3 + 0.045 * level));
+    name: 'Curves', how: 'Follow the curve in one stroke, the way the arrow points.',
+    make(level, box, dir) {
+      const pts = wave(level, (box.w + box.h) * (0.3 + 0.045 * level), dir);
       const { path } = place(pts, box), n = 4 + Math.ceil(level / 2);
       return { path, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
     },
   },
   weight: {
     name: 'Weighted lines', how: 'Fill the ribbon in one stroke. Tilt for thick, upright for thin.',
-    make(level, box) { // mostly across the way the pencil leans, where tilt shows most
+    make(level, box, dir) {
       const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * Math.min(0.95, 0.2 + 0.1 * level);
-      const t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
+      const t = heading(dir);
       return ribbon(level, place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path);
     },
   },
   weightcurve: {
     name: 'Weighted curves', how: 'Fill the ribbon in one stroke. Your mark is widest when you draw across the way the pencil leans.',
-    make(level, box) {
+    make(level, box, dir) {
       const b = inset(box, 16);
-      return ribbon(level, place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level)), b).path);
+      return ribbon(level, place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level), dir), b).path);
     },
   },
   cube: {
     name: 'Cubes', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
-    make(level, box) {
-      const c = cube(level), size = Math.min(box.w, box.h) * rand(0.72, 0.92);
+    make(level, box, dir) {
+      const c = cube(level, dir), size = Math.min(box.w, box.h) * rand(0.72, 0.92);
       const all = [...c.faces.flat(), ...c.touch, ...c.circle];
       const xs = all.map(p => p.x), ys = all.map(p => p.y);
       const s = size / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
@@ -138,10 +152,11 @@ const DRILLS = {
   },
 };
 
-function make(kind, level, box) {
-  const t = DRILLS[kind].make(level, box), xs = t.path.map(p => p.x), ys = t.path.map(p => p.y);
-  return { kind, ...t, length: Grade.lengthOf(t.path),
+function make(kind, level, box, dir = 0) {
+  const t = DRILLS[kind].make(level, box, dir), xs = t.path.map(p => p.x), ys = t.path.map(p => p.y);
+  return { kind, ...t, dir: t.closed ? across(t.path) : dir, length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
-root.Drills = { DRILLS, make, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
+const ways = kind => ['ellipse', 'axis', 'cube'].includes(kind) ? 4 : 8;
+root.Drills = { DRILLS, make, ways, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);

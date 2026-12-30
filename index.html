@@ -46,7 +46,7 @@
 
 <aside id="panel" class="practice-only">
   <div class="level">
-    <strong id="level"></strong><span id="pips"></span>
+    <strong id="level"></strong><span id="pips" title="Directions cleared at this level"></span>
     <label><input type="checkbox" id="hints"> Hints only</label>
   </div>
   <div id="ready"><p id="how"></p><p id="best"></p></div>
@@ -63,7 +63,10 @@
     </div>
     <div class="next"><p>Draw to try again</p><button id="next">Next</button></div>
   </div>
-  <div id="history" aria-label="Recent scores"></div>
+  <div class="ways">
+    <svg id="rose" viewBox="-52 -52 104 104" role="img" aria-label="Skill in each direction"></svg>
+    <div><p id="strong"></p><p id="weak"></p><div id="history" aria-label="Recent scores"></div></div>
+  </div>
 </aside>
 
 <p id="toast" role="status"></p>

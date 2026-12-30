@@ -234,19 +234,33 @@ function sample() { // first visit: one stroke that goes from upright to laid do
 /* ---- practice mode ------------------------------------------------------------------------ */
 const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 75;
-  const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
+  /* dirs, one per direction: skill is a running average over all time, last holds the most
+   * recent scores at this level, and clear means they averaged a pass. */
+  const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
   let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  for (const kind in Drills.DRILLS) {
+    const s = save[kind] = { ...fresh(), ...save[kind] };
+    s.dirs = Array.from({ length: Drills.ways(kind) }, (_, i) => ({ skill: null, last: [], clear: false, ...(s.dirs || [])[i] }));
+  }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
 
   function box() {
     const wide = innerWidth >= 760, top = document.querySelector('header').offsetHeight + 28;
     const right = wide ? 344 : 28, bottom = wide ? 28 : 330;
-    return { x: 28, y: top, w: Math.max(120, innerWidth - 28 - right), h: Math.max(120, innerHeight - top - bottom) };
+    return { x: 32, y: top, w: Math.max(120, innerWidth - 36 - right), h: Math.max(120, innerHeight - top - bottom) };
+  }
+  function choose() { // a direction still to clear, weakest first, but not the same one twice running
+    const s = save[save.kind], open = s.dirs.map((d, i) => i).filter(i => !s.dirs[i].clear);
+    let from = open.length ? open : s.dirs.map((d, i) => i);
+    if (from.length > 1 && target && target.kind === save.kind) from = from.filter(i => i !== target.dir);
+    const odds = from.map(i => Math.max(5, 110 - (s.dirs[i].skill ?? 60)));
+    let r = Math.random() * odds.reduce((a, b) => a + b, 0);
+    return from[odds.findIndex(o => (r -= o) <= 0)] ?? from[0];
   }
   function next(same) {
-    if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box());
+    if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box(), choose());
     result = null; probe = null; engine.load([]); show(); overlay();
   }
 
@@ -255,11 +269,12 @@ const Practice = (() => {
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
     $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
-    $('pips').innerHTML = [0, 1, 2].map(i => `<i class="${i < s.pips ? 'on' : ''}"></i>`).join('');
-    $('pips').title = `${PASS} or better three times moves you up`;
+    const cleared = s.dirs.filter(d => d.clear).length;
+    $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
     $('how').textContent = Drills.DRILLS[save.kind].how;
-    $('best').textContent = s.best ? `Best ${s.best}. Passing streak ${s.streak}.` : `Score ${PASS} three times to reach the next level.`;
+    $('best').textContent = `Average ${PASS} in every direction to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
+    rose(s);
     $('history').innerHTML = s.scores.slice(-20).map(v => `<i class="${v >= PASS ? 'good' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('');
     if (!result) return;
     $('letter').textContent = result.letter; $('score').textContent = `${result.score} / 100`;
@@ -273,6 +288,18 @@ const Practice = (() => {
     }
     $('probe').textContent = ''; graph();
     if (extra) toast(extra);
+  }
+
+  const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'], AXES = ['—', '╱', '│', '╲'];
+  function rose(s) { // one petal per direction: length is skill, red is cleared at this level, the ring is a pass
+    const n = s.dirs.length, R = v => 6 + 36 * v / 100, P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
+    const petal = (d, a) => { const r = R(d.skill ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="${d.clear ? 'on' : ''}"/>`; };
+    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i % n], i * Math.PI / 4)).join('');
+    const now = [target.dir, ...(n === 4 ? [target.dir + 4] : [])].map(i => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="3"/>`).join('');
+    $('rose').innerHTML = `<circle r="${R(PASS)}" class="ring"/>${spokes}${now}`;
+    const known = s.dirs.map((d, i) => [d.skill, (n === 8 ? ARROWS : AXES)[i]]).filter(d => d[0] !== null).sort((a, b) => b[0] - a[0]);
+    $('strong').textContent = known.length > 1 ? `Best ${known[0][1]} ${Math.round(known[0][0])}` : '';
+    $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
 
   function begin() { // drawing on a graded sheet is another go at the same target
@@ -289,10 +316,15 @@ const Practice = (() => {
     const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
     s.scores = [...s.scores, r.score].slice(-60);
     if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
-    s.streak = r.score >= PASS ? s.streak + 1 : 0;
-    s.pips = r.score >= PASS ? s.pips + 1 : r.score < 50 ? Math.max(0, s.pips - 1) : s.pips;
-    if (s.pips >= 3 && s.level < 10) { s.level++; s.pips = 0; extra = `Level ${s.level}`; }
-    s.pips = Math.min(3, s.pips);
+    // strokes count for the direction they were really drawn in, ellipses for the way they lie
+    const a = raw[0], b = raw[raw.length - 1], d = s.dirs[target.closed ? target.dir : Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)];
+    d.skill = d.skill === null ? r.score : d.skill + (r.score - d.skill) * 0.25;
+    d.last = [...d.last, r.score].slice(-3);
+    if (!d.clear && d.last.reduce((x, y) => x + y, 0) / d.last.length >= PASS) {
+      d.clear = true; const left = s.dirs.filter(q => !q.clear).length;
+      extra = left ? `Direction cleared, ${left} to go` : '';
+      if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
+    }
     keep(); show(extra); overlay();
   }
 
@@ -313,6 +345,12 @@ const Practice = (() => {
       g.globalAlpha = 0.75; g.beginPath(); (result ? result.target : target).path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
     }
     if (!target.hidden && !target.width && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
+    if (!target.closed) { // ring the start, and point the way past the end
+      const p = target.path, n = p.length - 1, a = p[Math.max(0, n - 6)], b = p[n], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+      const gap = 12 + (target.width ? 4 : 0), at = (f, s) => [b.x + ux * f - uy * s, b.y + uy * f + ux * s];
+      g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.beginPath(); g.arc(p[0].x, p[0].y, 9 + (target.width ? target.width[0] / 2 : 0), 0, 7); g.stroke();
+      g.lineWidth = 2; g.beginPath(); g.moveTo(...at(gap, 0)); g.lineTo(...at(gap + 24, 0)); g.moveTo(...at(gap + 16, -7)); g.lineTo(...at(gap + 24, 0)); g.lineTo(...at(gap + 16, 7)); g.stroke();
+    }
     if (!result) return;
     g.strokeStyle = RED; g.lineWidth = 1; // error hairs, up to four times life size, fainter where the mark was softer
     if (!target.width) result.mine.forEach((q, i) => {

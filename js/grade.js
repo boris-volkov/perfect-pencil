@@ -372,6 +372,6 @@ function flowNote(all, m, wobble, steady) {
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
-root.Grade = { HARSH, ellipsePath, grade, letter, motion, evenly, nearest, lengthOf };
+root.Grade = { HARSH, ellipsePath, ellipseOf, grade, letter, motion, evenly, nearest, lengthOf };
 if (typeof module !== 'undefined') module.exports = root.Grade;
 })(typeof window === 'undefined' ? globalThis : window);
