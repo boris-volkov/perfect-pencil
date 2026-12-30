@@ -455,7 +455,7 @@ const Practice = (() => {
     f.textContent = score; f.className = 'on';
     let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
     const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
-    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w * Math.abs(c) + h * Math.abs(s); return { x: p.x + r * c, y: p.y + r * s }; };
+    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w; return { x: p.x + r * c, y: p.y + r * s }; };
     // turn aside as little as possible if the hand is in the way or the page ends there
     const clear = a => { const q = spot(a); return Math.cos(a - hand) < 0.6 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
     let a = going;
