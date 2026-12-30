@@ -25,7 +25,7 @@ Keys: Space for the next target, R to retry, Ctrl/Cmd+Z to undo in Draw.
 
 | Want to change | Look at |
 | --- | --- |
-| Tip shape, darkness, paper texture | `LEAD` in `js/pencil.js` |
+| Tip shape, darkness, layering, paper texture | `LEAD` in `js/pencil.js` |
 | How harsh the grader is | `HARSH` and `GRADES` in `js/grade.js` |
 | Target shapes and difficulty | `js/drills.js` |
 

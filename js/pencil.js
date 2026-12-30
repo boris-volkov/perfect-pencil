@@ -11,6 +11,10 @@
  * A fine paper height map varies how much lead each spot takes. It tints the
  * shading but never leaves bare holes; TOOTH sets how much of it shows.
  *
+ * LAYERING. The texture stores lead as c = 1 - exp(-m), where m is the amount laid
+ * down, so ordinary blending adds up m exactly. The page shader turns m into darkness d
+ * by dd/dm = (1 - d)^RESIST: every layer adds less the darker the spot already is.
+ *
  * All lengths are CSS pixels. Tilt is radians from vertical.
  */
 (function (root) {
@@ -23,7 +27,9 @@ const LEAD = {
   RMAX: 120,       // radius of the whole lead
   DEPTH: 0.25,     // how far the lead sinks in at medium pressure
   MAX_TILT: 65 * Math.PI / 180, // leaning further rests here, on the widest part
-  DARK: 2.3,       // overall darkness
+  DARK: 2.3,       // how much lead a pass leaves
+  TONE: 1.5,       // how dark a given amount of lead looks
+  RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
@@ -167,10 +173,11 @@ const PAGE_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 uv;
 void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`;
 const PAGE_FS = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page; out vec4 o;
-void main(){ float d=min(texture(ink,uv).r,1.), h=texture(grain,uv*page*2./${GRAIN}.).r;
+precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
+void main(){ float m=-log(max(1.-texture(ink,uv).r,.0005))*layer.x, k=layer.y-1.;
+  float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
   vec3 paper=vec3(.968,.966,.955)+(h-.5)*.006;
-  o=vec4(mix(paper,vec3(.115,.112,.12),d*.95),1); }`;
+  o=vec4(mix(paper,vec3(.115,.112,.12),d*.98),1); }`;
 
 class Engine {
   constructor(canvas) {
@@ -251,7 +258,7 @@ class Engine {
     gl.uniform1f(this.stampProg.u('dpr'), this.dpr); gl.uniform1i(this.stampProg.u('grain'), 1);
     gl.uniform1f(this.stampProg.u('tooth'), LEAD.TOOTH);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); // graphite saturates
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); // adds up lead, see LAYERING
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / N);
     gl.disable(gl.BLEND); this.dirty = true;
   }
@@ -295,6 +302,7 @@ class Engine {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.live.tex);
     gl.uniform1i(this.pageProg.u('ink'), 0); gl.uniform1i(this.pageProg.u('grain'), 1);
     gl.uniform2f(this.pageProg.u('page'), this.w, this.h);
+    gl.uniform2f(this.pageProg.u('layer'), LEAD.TONE, LEAD.RESIST);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); this.dirty = false;
   }
 }
