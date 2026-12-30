@@ -20,8 +20,8 @@ const HARSH = {
   TOL: 0.012,     // error, as a fraction of target size, that scores 37
   TOL_MIN: 3,     // ...but never less than this many pixels
   FLOW: 3.5,      // e-folds of excess jerk that score 50; higher = kinder
-  HAND: 3,        // jerk any good hand is allowed, times the theoretical minimum
-  SLOW: 2,        // extra allowance for long strokes: 0 = none, 6 = speed ignored
+  HAND: 1.5,      // jerk any good hand is allowed, times the theoretical minimum
+  SLOW: 1,        // extra allowance for long strokes: 0 = none, 6 = speed ignored
   BRISK: 0.8,     // seconds; strokes shorter than this get no extra allowance
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
@@ -69,9 +69,11 @@ function motion(raw) { // raw: [{x, y, t in ms}]
     const u = Math.min(1, Math.max(0, (t - p[j - 1].t) / (p[j].t - p[j - 1].t)));
     xs[k] = p[j - 1].x + (p[j].x - p[j - 1].x) * u; ys[k] = p[j - 1].y + (p[j].y - p[j - 1].y) * u;
   }
-  // Low-pass near 10 Hz: hands do not move faster than that, sensors twitch faster.
+  // Smoothing. Three derivatives multiply each frequency by its cube, so a Gaussian of
+  // width s turns noise into a ringing wave at sqrt(3)/(2 pi s). At 14 ms that was 20 Hz,
+  // which no hand does. At 30 ms it is 9 Hz: corrections (2-5 Hz) stay, sensor noise goes.
   const gaps = p.slice(1).map((q, i) => (q.t - p[i].t) / 1000).sort((a, b) => a - b);
-  const sigma = Math.min(T / 8, Math.max(0.014, gaps[gaps.length >> 1])), half = Math.ceil(3 * sigma / dt);
+  const sigma = Math.min(T / 8, Math.max(0.03, gaps[gaps.length >> 1])), half = Math.ceil(3 * sigma / dt);
   const ker = Array.from({ length: 2 * half + 1 }, (_, i) => Math.exp(-0.5 * (((i - half) * dt) / sigma) ** 2));
   const sum = ker.reduce((a, b) => a + b);
   const smooth = v => {
@@ -87,7 +89,20 @@ function motion(raw) { // raw: [{x, y, t in ms}]
     jerk.push(j); D += j * j; pos.push({ x: X[i], y: Y[i] });
     speed.push(Math.hypot(X[i + 1] - X[i - 1], Y[i + 1] - Y[i - 1]) / (2 * dt));
   }
-  return { T, L, jerk, pos, speed, D: D / jerk.length };
+  return { T, L, jerk: envelope(jerk, Math.max(0.04, T * 0.03) / dt), pos, speed, D: D / jerk.length };
+}
+
+/* Jerk swings through zero many times in any movement. What matters is how rough the hand
+ * is around each moment, so graph the local RMS instead of every swing. */
+function envelope(j, width) {
+  const half = Math.ceil(2.5 * width);
+  return j.map((_, i) => {
+    let s = 0, w = 0;
+    for (let k = Math.max(0, i - half); k <= Math.min(j.length - 1, i + half); k++) {
+      const g = Math.exp(-0.5 * ((k - i) / width) ** 2); s += g * j[k] * j[k]; w += g;
+    }
+    return Math.sqrt(s / w);
+  });
 }
 
 /* Jerk the path itself demands, at the speed hands naturally take curves
@@ -127,9 +142,9 @@ function grade(raw, target) {
 
   // corrections: separate bursts of jerk well above a clean stroke
   const clean = Math.sqrt(allowed), spikes = [];
-  const gap = Math.max(4, Math.round(0.05 * m.jerk.length / m.T));
+  const gap = Math.max(4, Math.round(0.1 * m.jerk.length / m.T));
   m.jerk.forEach((j, i) => {
-    if (j < clean * 2.5 || j < (m.jerk[i - 1] || 0) || j < (m.jerk[i + 1] || 0)) return;
+    if (j < clean * 2 || j < (m.jerk[i - 1] || 0) || j < (m.jerk[i + 1] || 0)) return;
     const last = spikes[spikes.length - 1];
     if (last !== undefined && i - last < gap) { if (j > m.jerk[last]) spikes[spikes.length - 1] = i; }
     else spikes.push(i);
