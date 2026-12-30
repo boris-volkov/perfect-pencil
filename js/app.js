@@ -463,7 +463,7 @@ const Practice = (() => {
     const clear = a => { const q = spot(a), x = q.x - p.x, y = q.y - p.y; return Math.hypot(x, y) > w + 18 && Math.cos(Math.atan2(y, x) - hand) < 0.4 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
     let a = going;
     for (let d = 0; d <= 180; d += 10) { const side = [1, -1].map(k => going + k * d * Math.PI / 180).find(clear); if (side !== undefined) { a = side; break; } }
-    const q = spot(a); f.style.transform = `translate(${q.x - w}px, ${q.y - h}px)`;
+    const q = spot(a); result.circle = { ...q, r: w }; f.style.transform = `translate(${q.x - w}px, ${q.y - h}px)`;
     clearTimeout(flash.t); flash.t = setTimeout(unflash, FLASH);
   }
   const unflash = () => $('flash').classList.remove('on');
@@ -491,7 +491,7 @@ const Practice = (() => {
     if (was && !d.clear) extra = `Direction lost, average ${Math.round(mean(d))}`;
     else if (!was && d.clear && left) extra = `Direction cleared, ${left} to go`;
     else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
-    keep(); show(extra); overlay(); flash(raw, r.score);
+    keep(); show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
   }
 
   function overlay() {
@@ -556,7 +556,13 @@ const Practice = (() => {
     g.font = '30px "Covered By Your Grace", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = RED;
     const w = g.measureText(text).width / 2, r = 36 + w * Math.abs(nx), area = box();
     const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    g.fillText(text, keep(mid.x + nx * r, area.x + w, area.x + area.w - w), keep(mid.y + ny * r, area.y, area.y + area.h));
+    // beside the stretch, slid along it or put on its other side if the score circle is there
+    const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, c = result.circle, spots = [];
+    for (const far of [1, 1.6]) for (const side of [1, -1]) for (const slide of [0, -40, 40, -80, 80, -130, 130])
+      spots.push({ x: keep(mid.x + side * nx * r * far + ux * slide, area.x + w, area.x + area.w - w), y: keep(mid.y + side * ny * r * far + uy * slide, area.y, area.y + area.h) });
+    const free = q => !c || Math.hypot(Math.max(0, Math.abs(q.x - c.x) - w), Math.max(0, Math.abs(q.y - c.y) - 15)) > c.r + 8;
+    const at = spots.find(free) || spots[0];
+    g.fillText(text, at.x, at.y);
     g.restore();
   }
 
