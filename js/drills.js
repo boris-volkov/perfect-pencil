@@ -97,7 +97,7 @@ const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * 
  * even width given, it stays at that all the way: one tilt, held. */
 function ribbon(level, path, even) {
   const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
-  const w = Array.from({ length: knots }, (_, i) => even ? even : (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it
+  const w = Array.from({ length: knots }, (_, i) => even ? even : (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) * Math.min(1, 0.65 + 0.1 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it; the first swells are smaller, as their lines are short
   const width = path.map((_, i) => {
     const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
     return w[k] + (w[k + 1] - w[k]) * e;
@@ -116,6 +116,10 @@ function ribbon(level, path, even) {
   if (even) width.fill(Math.min(...width)); // where a curve runs along the lean, all of it has to fit
   return { path, width, hints: [] };
 }
+
+/* How long the weighted strokes are at each level, as a share of the page. Level 4 starts short
+ * again, since that is where the thickness begins to change along the way. */
+const REACH = { line: [0, 0.3, 0.4, 0.5, 0.28, 0.36, 0.45, 0.55, 0.66, 0.78, 0.92], curve: [0, 0.185, 0.22, 0.255, 0.17, 0.2, 0.24, 0.29, 0.35, 0.42, 0.5] };
 
 /* Levels 1 to 3 hold a single width, from a wider choice each time; then the swells begin. */
 const weighted = (level, path) => level < 4 ? ribbon(level, path, rand(5, 8 + 4 * level)) : ribbon(level - 3, path);
@@ -158,7 +162,7 @@ const DRILLS = {
   weight: {
     name: 'Weighted lines', how: 'Fill the ribbon in one stroke. Tilt for thick, upright for thin.',
     make(level, box, dir) {
-      const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * Math.min(0.95, 0.2 + 0.1 * level);
+      const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * REACH.line[level];
       const t = heading(dir);
       const path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path;
       return weighted(level, path);
@@ -168,7 +172,7 @@ const DRILLS = {
     name: 'Weighted curves', how: 'Fill the ribbon in one stroke. Your mark is widest when you draw across the way the pencil leans.',
     make(level, box, dir) {
       const b = inset(box, 16);
-      const path = place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level), dir), b).path;
+      const path = place(wave(level, (b.w + b.h) * REACH.curve[level], dir), b).path;
       return weighted(level, path);
     },
   },
