@@ -25,7 +25,7 @@ The red number beside each score is how many of the 100 points it cost you, and 
 
 After a grade, just draw to try the same target again, or press Next for a new one.
 
-If a mark goes missing, press D to see every event the browser sent, and copy it into a bug report.
+If a mark goes missing, press Pen log (or D) to see every event the browser sent, and copy it into a bug report.
 
 Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to undo in Draw.
 

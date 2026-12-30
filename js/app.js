@@ -50,6 +50,7 @@ const log = {
     if (this.lines.length > 220) this.lines.shift();
   },
   say(text) { this.lines.push({ text: '        -> ' + text }); },
+  toggle() { if ($('log').hidden) this.show(); else $('log').hidden = true; },
   show() {
     const held = pen.held ? `First ${Math.round(pen.held.px)} px (${Math.round(pen.held.ms)} ms) of the last long stroke were held back.\n` : '';
     $('events').value = `${navigator.userAgent}\nscreen x${devicePixelRatio}, ${innerWidth} x ${innerHeight}\n${held}\n` + this.lines.map(l => l.hover ? `        hover x${l.n}` : l.text).join('\n');
@@ -99,6 +100,7 @@ function start(e) {
   }
   e.preventDefault();
   if (document.activeElement) document.activeElement.blur();
+  window.focus(); // beside a chat the keyboard is elsewhere, and the shortcuts would go there
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
@@ -548,6 +550,7 @@ const Practice = (() => {
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
 
   $('next').onclick = () => next();
+  $('open-log').onclick = () => log.toggle();
   $('close-log').onclick = () => { $('log').hidden = true; };
   $('copy-log').onclick = async () => { try { await navigator.clipboard.writeText($('events').value); toast('Copied.'); } catch (e) { $('events').select(); toast('Selected. Press Ctrl or Cmd + C.'); } };
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
@@ -569,7 +572,7 @@ function setMode(m) {
 $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () => setMode('practice');
 
 addEventListener('keydown', e => {
-  if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) $('log').hidden ? log.show() : ($('log').hidden = true);
+  if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) log.toggle();
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {

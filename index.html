@@ -23,6 +23,7 @@
     <button id="redo">Redo</button>
     <button id="clear">New page</button>
     <button id="save">Save</button>
+    <button id="open-log">Pen log</button>
   </div>
   <div class="practice-only" id="kinds">
     <button data-kind="line">Lines</button>
@@ -71,7 +72,7 @@
 </aside>
 
 <section id="log" hidden aria-label="Pen events">
-  <p>Draw a few marks that go missing, press D twice to refresh, then copy.</p>
+  <p>This is what the browser sent. Close it, draw marks that go missing, open it again, then copy.</p>
   <textarea id="events" readonly spellcheck="false"></textarea>
   <div><button id="copy-log">Copy</button><button id="close-log">Close</button></div>
 </section>
