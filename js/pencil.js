@@ -120,7 +120,11 @@ class Stroke {
 
   end() {
     if (!this.prev) return;
-    if (this.moved >= 0.5) this.curve(this.mid, this.prev, this.prev);
+    if (this.moved >= 0.5) { // a straight finish; the control point goes halfway so ink stays even
+      const half = {};
+      for (const f in this.prev) half[f] = (this.mid[f] + this.prev[f]) / 2;
+      this.curve(this.mid, half, this.prev);
+    }
     // A tap or a tiny mark never slides a whole patch length: make up the difference.
     const short = 1 - this.moved / (2 * this.peak.a);
     if (short > 0) this.stamp(this.peak, 0.5 * short);

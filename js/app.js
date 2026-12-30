@@ -6,6 +6,7 @@ const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#b8141e', GUIDE = '#0d6388', LEAD = '#232226';
 const HOVER = true; // a pen held just above the page leaves the faintest mark
+const HOVER_WAIT = 400; // ms after lifting before it does, so moving to the next line leaves no link
 let engine, mode = 'draw', white = false;
 try { white = localStorage.getItem('perfect-pencil-white') === '1'; } catch (e) {}
 const isWhite = () => white && mode === 'draw'; // practice is graded in black
@@ -38,7 +39,7 @@ function openStore() {
 }
 
 /* ---- pen -------------------------------------------------------------------------- */
-const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true };
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, lifted: -1e9, stale: true };
 
 function read(e) { // one pointer sample -> what the pencil needs
   const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -91,7 +92,7 @@ function feed(e) {
 function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
 
 paper.addEventListener('pointermove', e => {
-  if (pen.active) { if (e.pointerId === pen.active.id) { pen.active.moves++; feed(e); } }
+  if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }
   else if (e.pointerType !== 'touch') { note(read(e)); if (e.pointerType === 'pen' && !e.buttons) hover(e); }
 });
 
@@ -103,6 +104,7 @@ function hover(e) {
   if (!HOVER || !engine) return;
   pen.seen = true;
   if (mode === 'practice' ? Practice.graded : !$('hello').hidden) return;
+  if (e.timeStamp - pen.lifted < HOVER_WAIT) return;
   if (trail && e.timeStamp - trail.t > 250) settle();
   if (!trail) trail = { stroke: new Stroke(isWhite()), data: [] };
   trail.t = e.timeStamp;
@@ -133,8 +135,11 @@ paper.addEventListener('pointerleave', () => { if (!pen.active) settle(); });
 
 
 /* Some browsers hold back pointermove until the pen has travelled several millimetres,
- * which turned short strokes into dots. Until the first one arrives, take movement from
- * the raw channels, and always finish the line where the pen came up. */
+ * or report it frozen at the landing point, which turned short strokes into dots. Until
+ * real movement arrives, take it from the raw channels. If none ever did, draw to where the
+ * pen came up. Only then, and only nearby: a late pointerup can already be at the next line. */
+const SLOP = 30; // px
+const strayed = (a, e) => Math.hypot(e.clientX - a.raw[0].x, e.clientY - a.raw[0].y);
 paper.addEventListener('pointerrawupdate', e => {
   const a = pen.active;
   if (a && !a.moves && e.pointerId === a.id) feed(e);
@@ -147,9 +152,9 @@ paper.addEventListener('touchmove', e => {
 }, { passive: true });
 function reach(a, e) {
   const from = a.last, d = Math.hypot(e.clientX - from.x, e.clientY - from.y);
-  if (d < 0.5) return;
+  if (a.moves || a.stroke.moved > 1 || d < 0.5 || d > SLOP) return;
   // with nothing but the landing to go by, its pressure is still near zero: assume a light hand
-  const pressure = a.raw.length > 2 ? from.pressure : Math.max(from.pressure, 0.35), n = Math.max(2, Math.min(12, Math.ceil(d / 3)));
+  const seen = a.stroke.peak.pr, pressure = a.raw.length > 2 ? seen : Math.max(seen, 0.35), n = Math.max(2, Math.min(12, Math.ceil(d / 3)));
   for (let i = 1; i <= n; i++) {
     const p = { ...from, x: from.x + (e.clientX - from.x) * i / n, y: from.y + (e.clientY - from.y) * i / n, t: from.t + (e.timeStamp - from.t) * i / n, pressure };
     a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: a.type === 'pen' ? ink(p.pressure, p.tilt) : 1 });
@@ -159,7 +164,7 @@ function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
   if (e.type === 'pointerup') reach(a, e);
-  a.stroke.end(); flush(a); pen.active = null;
+  a.stroke.end(); flush(a); pen.active = null; pen.lifted = e.timeStamp;
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
   const s = { id: ++page.seq, data };
