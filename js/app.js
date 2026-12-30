@@ -61,7 +61,7 @@ function read(e) { // one pointer sample -> what the pencil needs
   return p;
 }
 
-const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; pen.stale = true; };
+const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; };
 
 paper.addEventListener('pointerdown', e => {
   if (pen.active || e.button > 0) return;
@@ -493,15 +493,29 @@ addEventListener('resize', () => {
   if (mode === 'practice') { Practice.graded ? Practice.redraw() : Practice.next(); }
 });
 
-function frame() {
+/* The pencil window is a gauge, not a mirror: it ignores sensor jitter and eases between
+ * readings, so it stays quiet in the corner of your eye. The drawing itself uses the raw pen. */
+const CALM = { TILT: 1.5 * Math.PI / 180, PRESSURE: 0.04, EASE: 140 }; // smallest change that counts, and ms to follow it
+const gauge = { tilt: pen.tilt, pressure: pen.pressure, toTilt: pen.tilt, toPressure: pen.pressure, t: 0 };
+function calm(now) {
+  const g = gauge, dt = Math.min(100, now - g.t || 16); g.t = now;
+  if (Math.abs(pen.tilt - g.toTilt) > CALM.TILT) { g.toTilt = pen.tilt; pen.stale = true; }
+  if (Math.abs(pen.pressure - g.toPressure) > CALM.PRESSURE || (!pen.pressure !== !g.toPressure)) { g.toPressure = pen.pressure; pen.stale = true; }
+  const far = Math.abs(g.toTilt - g.tilt) > 0.002 || Math.abs(g.toPressure - g.pressure) > 0.004;
+  if (!far && !pen.stale) return;
+  const e = 1 - Math.exp(-dt / CALM.EASE);
+  g.tilt += (g.toTilt - g.tilt) * e; g.pressure += (g.toPressure - g.pressure) * e;
+  drawTip(tipCanvas, g.tilt, g.pressure, isWhite());
+  const k = contact(g.toTilt, g.toPressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v), set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+  set('tilt', Math.round(g.toTilt * 180 / Math.PI) + '°');
+  set('press', g.toPressure ? `${Math.max(5, Math.round(g.toPressure * 20) * 5)}% pressure` : 'hovering');
+  set('mark', `${f(k.a * 2)} × ${f(k.b * 2)} px`);
+  pen.stale = false;
+}
+
+function frame(now = performance.now()) {
   if (engine.dirty) engine.draw();
-  if (pen.stale) {
-    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure, isWhite());
-    const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
-    $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
-    $('press').textContent = pen.pressure ? `${Math.max(1, Math.round(pen.pressure * 100))}% pressure` : 'hovering';
-    $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px`;
-  }
+  calm(now);
   requestAnimationFrame(frame);
 }
 

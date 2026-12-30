@@ -360,7 +360,7 @@ function drawTip(canvas, tilt, pressure, white) { // drawn at actual size when t
   if (!w) return;
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT), s = Math.sin(th), c = Math.cos(th);
-  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3, lead = white ? '#f2eee5' : '#2b2a2e';
+  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.24, lead = white ? '#f2eee5' : '#2b2a2e';
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#97a1ac'; g.fillRect(0, 0, w, h);
   g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
