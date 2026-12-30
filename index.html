@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Perfect Pencil</title>
-<meta name="claude:search" content="A drawing app with one tool, a tilt-sensitive pencil whose mark comes from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses and curves on accuracy and on smoothness, with a graph of jerk. White paper, light blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
+<meta name="claude:search" content="A drawing app with one tool, a tilt-sensitive pencil whose mark comes from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses and curves on accuracy and on flow, with a graph of pen speed that marks hesitations. White paper, light blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&family=Covered+By+Your+Grace&display=swap">
@@ -51,8 +51,8 @@
       <dt>Flow</dt><dd><i id="bar-flow"></i></dd><dd id="num-flow"></dd>
     </dl>
     <div class="graph">
-      <p><span>Roughness (jerk) through the stroke</span><span id="probe"></span></p>
-      <canvas id="jerk"></canvas>
+      <p><span>Speed through the stroke</span><span id="probe"></span></p>
+      <canvas id="speed"></canvas>
     </div>
     <div class="next"><button id="retry">Same again</button><button id="next">Next</button></div>
   </div>

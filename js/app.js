@@ -232,36 +232,35 @@ const Practice = (() => {
     });
     g.stroke(); g.globalAlpha = 1; g.lineWidth = 2;
     const pos = result.motion.pos;
-    [...result.spikes].sort((a, b) => result.motion.jerk[b] - result.motion.jerk[a]).slice(0, 6).forEach(i => {
-      g.beginPath(); g.arc(pos[i].x, pos[i].y, 10, 0, 7); g.stroke();
-    });
+    for (const d of result.dips) { g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
     if (probe !== null) dot(pos[probe], 6, RED);
   }
 
   function graph() {
-    const c = $('jerk'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
+    const c = $('speed'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
     if (!w || !result) return;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
-    const J = result.motion.jerk, n = J.length - 1, floor = h - 2;
-    const top = Math.min(result.clean * 25, Math.max(result.clean * 4, Math.max(...J) * 1.1));
-    const y = v => floor - Math.sqrt(Math.min(1, v / top)) * (h - 8), limit = y(result.clean); // root scale, or one spike hides the rest
-    const area = () => { g.beginPath(); g.moveTo(0, floor); J.forEach((v, i) => g.lineTo(i / n * w, y(v))); g.lineTo(w, floor); g.closePath(); };
-    area(); g.fillStyle = '#c9c7cd'; g.fill();
-    g.save(); g.beginPath(); g.rect(0, 0, w, limit); g.clip(); area(); g.fillStyle = RED; g.fill(); g.restore();
-    g.strokeStyle = GUIDE; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, limit); g.lineTo(w, limit); g.stroke(); g.setLineDash([]);
-    g.font = '500 13px Barlow, sans-serif'; g.fillStyle = '#17708f'; g.textAlign = 'right';
-    const label = 'clean stroke', tw = g.measureText(label).width;
-    g.save(); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(w - tw - 6, limit - 19, tw + 6, 16); g.restore(); g.fillText(label, w - 3, limit - 6);
+    const v = result.motion.speed, n = v.length - 1, floor = h - 2;
+    const x = i => i / n * w, y = s => floor - s / result.motion.top * (h - 8);
+    g.beginPath(); g.moveTo(0, floor); v.forEach((s, i) => g.lineTo(x(i), y(s))); g.lineTo(w, floor); g.closePath();
+    g.fillStyle = '#c9c7cd'; g.fill();
+    for (const d of result.dips) { // speed lost, pooled between the humps
+      g.beginPath();
+      for (let i = d.from; i <= d.to; i++) g.lineTo(x(i), y(result.water[i]));
+      for (let i = d.to; i >= d.from; i--) g.lineTo(x(i), y(v[i]));
+      g.closePath(); g.fillStyle = RED; g.fill();
+    }
+    g.beginPath(); v.forEach((s, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(s))); g.strokeStyle = LEAD; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
     if (probe !== null) { g.strokeStyle = LEAD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(probe / n * w, 0); g.lineTo(probe / n * w, floor); g.stroke(); }
   }
   const scrub = e => {
     if (!result) return;
-    const r = $('jerk').getBoundingClientRect(), J = result.motion.jerk;
-    probe = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (J.length - 1));
-    $('probe').textContent = `${(J[probe] / result.clean).toFixed(1)}× clean`; graph(); overlay();
+    const r = $('speed').getBoundingClientRect(), v = result.motion.speed;
+    probe = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (v.length - 1));
+    $('probe').textContent = `${Math.round(v[probe] / result.motion.top * 100)}% of top speed`; graph(); overlay();
   };
-  $('jerk').addEventListener('pointerdown', scrub); $('jerk').addEventListener('pointermove', scrub);
-  $('jerk').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
+  $('speed').addEventListener('pointerdown', scrub); $('speed').addEventListener('pointermove', scrub);
+  $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
 
   $('next').onclick = () => next(); $('retry').onclick = () => next(true);
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };

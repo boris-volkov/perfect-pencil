@@ -3,14 +3,13 @@
  * ACCURACY  RMS distance between stroke and target, measured both ways so that
  *           skipping part of the target costs as much as wandering off it.
  *
- * FLOW      Jerk is the third derivative of position. To compare a slow long
- *           stroke with a quick short one it is made dimensionless:
- *               D = T^5 / L^2 * integral(|jerk|^2 dt)
- *           The smoothest possible rest-to-rest straight move scores exactly 720.
- *           Curved targets need some jerk just to follow the path, so that is
- *           computed for each target and allowed for. D also explodes with time (the
- *           same wobble costs 64 times more in a stroke twice as long), so careful
- *           strokes get part of that back, and every hand gets some slack.
+ * FLOW      One committed movement, judged mostly on the speed of the pen.
+ *           A flowing stroke has a single hump of speed. A hesitation is a valley
+ *           between two humps. Pour water over the speed curve: whatever pools is
+ *           hesitation, and depth is the share of speed that was lost.
+ *           Hands naturally slow down in bends (speed ~ curvature^-1/3), so a dip
+ *           that the shape of the target explains is not counted.
+ *           A small part is steadiness: how far the line wobbles, in pixels.
  */
 (function (root) {
 'use strict';
@@ -19,10 +18,10 @@
 const HARSH = {
   TOL: 0.012,     // error, as a fraction of target size, that scores 37
   TOL_MIN: 3,     // ...but never less than this many pixels
-  FLOW: 3.5,      // e-folds of excess jerk that score 50; higher = kinder
-  HAND: 1.5,      // jerk any good hand is allowed, times the theoretical minimum
-  SLOW: 1,        // extra allowance for long strokes: 0 = none, 6 = speed ignored
-  BRISK: 0.8,     // seconds; strokes shorter than this get no extra allowance
+  DIP: 0.2,       // speed loss that is forgiven
+  STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
+  WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
+  STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
 const GRADES = [[95, 'S'], [88, 'A'], [75, 'B'], [62, 'C'], [50, 'D'], [0, 'F']];
@@ -43,17 +42,25 @@ function evenly(p, n) { // resample by arc length
 }
 
 function nearest(q, line) { // closest point on a polyline
-  let best = Infinity, bx = 0, by = 0;
+  let best = Infinity, bx = 0, by = 0, at = 0;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], b = line[i], dx = b.x - a.x, dy = b.y - a.y;
     const u = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
     const x = a.x + u * dx, y = a.y + u * dy, d = (x - q.x) ** 2 + (y - q.y) ** 2;
-    if (d < best) { best = d; bx = x; by = y; }
+    if (d < best) { best = d; bx = x; by = y; at = i; }
   }
-  return { x: bx, y: by, d: Math.sqrt(best) };
+  return { x: bx, y: by, d: Math.sqrt(best), i: at };
 }
 
 /* ---- motion ---------------------------------------------------------------- */
+function blur(v, width) { // Gaussian; odd reflection keeps the ends where they are
+  const n = v.length - 1, half = Math.min(n, Math.ceil(3 * width));
+  const ker = Array.from({ length: 2 * half + 1 }, (_, i) => Math.exp(-0.5 * ((i - half) / width) ** 2));
+  const sum = ker.reduce((a, b) => a + b);
+  const get = i => i < 0 ? 2 * v[0] - v[-i] : i > n ? 2 * v[n] - v[2 * n - i] : v[i];
+  return Array.from(v, (_, i) => { let s = 0; for (let k = -half; k <= half; k++) s += ker[k + half] * get(i + k); return s / sum; });
+}
+
 function motion(raw) { // raw: [{x, y, t in ms}]
   let i0 = 0, i1 = raw.length - 1; // resting on the paper before or after is not part of the stroke
   while (i0 < i1 && dist(raw[i0 + 1], raw[0]) < 1) i0++;
@@ -69,55 +76,54 @@ function motion(raw) { // raw: [{x, y, t in ms}]
     const u = Math.min(1, Math.max(0, (t - p[j - 1].t) / (p[j].t - p[j - 1].t)));
     xs[k] = p[j - 1].x + (p[j].x - p[j - 1].x) * u; ys[k] = p[j - 1].y + (p[j].y - p[j - 1].y) * u;
   }
-  // Smoothing. Three derivatives multiply each frequency by its cube, so a Gaussian of
-  // width s turns noise into a ringing wave at sqrt(3)/(2 pi s). At 14 ms that was 20 Hz,
-  // which no hand does. At 30 ms it is 9 Hz: corrections (2-5 Hz) stay, sensor noise goes.
   const gaps = p.slice(1).map((q, i) => (q.t - p[i].t) / 1000).sort((a, b) => a - b);
-  const sigma = Math.min(T / 8, Math.max(0.03, gaps[gaps.length >> 1])), half = Math.ceil(3 * sigma / dt);
-  const ker = Array.from({ length: 2 * half + 1 }, (_, i) => Math.exp(-0.5 * (((i - half) * dt) / sigma) ** 2));
-  const sum = ker.reduce((a, b) => a + b);
-  const smooth = v => {
-    const get = i => i < 0 ? 2 * v[0] - v[Math.min(n, -i)] : i > n ? 2 * v[n] - v[Math.max(0, 2 * n - i)] : v[i];
-    return v.map((_, i) => { let s = 0; for (let k = -half; k <= half; k++) s += ker[k + half] * get(i + k); return s / sum; });
-  };
-  const X = smooth(xs), Y = smooth(ys), trim = Math.max(2, Math.round(Math.min(0.015, T * 0.04) / dt));
-  let L = 0; for (let i = 1; i <= n; i++) L += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]);
-  const d3 = (v, i) => (v[i + 2] - 2 * v[i + 1] + 2 * v[i - 1] - v[i - 2]) / (2 * dt ** 3);
-  const jerk = [], pos = [], speed = []; let D = 0;
-  for (let i = trim; i <= n - trim; i++) {
-    const j = Math.hypot(d3(X, i), d3(Y, i)) * T ** 3 / L; // dimensionless
-    jerk.push(j); D += j * j; pos.push({ x: X[i], y: Y[i] });
+  const width = Math.min(T / 8, Math.max(0.03, gaps[gaps.length >> 1])) / dt;
+  const X = blur(xs, width), Y = blur(ys, width), pos = [], speed = [];
+  for (let i = 1; i < n; i++) {
+    pos.push({ x: X[i], y: Y[i] });
     speed.push(Math.hypot(X[i + 1] - X[i - 1], Y[i + 1] - Y[i - 1]) / (2 * dt));
   }
-  return { T, L, jerk: envelope(jerk, Math.max(0.04, T * 0.03) / dt), pos, speed, D: D / jerk.length };
+  return { T, pos, speed, top: Math.max(...speed) };
 }
 
-/* Jerk swings through zero many times in any movement. What matters is how rough the hand
- * is around each moment, so graph the local RMS instead of every swing. */
-function envelope(j, width) {
-  const half = Math.ceil(2.5 * width);
-  return j.map((_, i) => {
-    let s = 0, w = 0;
-    for (let k = Math.max(0, i - half); k <= Math.min(j.length - 1, i + half); k++) {
-      const g = Math.exp(-0.5 * ((k - i) / width) ** 2); s += g * j[k] * j[k]; w += g;
-    }
-    return Math.sqrt(s / w);
+/* Water level over a curve: the lower of the highest points to either side. */
+function level(v) {
+  const out = v.slice(); let m = 0;
+  for (let i = 0; i < v.length; i++) out[i] = m = Math.max(m, v[i]);
+  m = 0;
+  for (let i = v.length - 1; i >= 0; i--) { m = Math.max(m, v[i]); out[i] = Math.min(out[i], m); }
+  return out;
+}
+
+/* Relative speed the target invites at each point: slower where it bends. */
+function pace(goal, closed) {
+  const L = lengthOf(goal), n = goal.length - 1;
+  return goal.map((b, i) => {
+    const a = goal[closed ? (i - 4 + n) % n : Math.max(0, i - 4)], c = goal[closed ? (i + 4) % n : Math.min(n, i + 4)];
+    const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+    const turn = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+    return 1 / Math.cbrt(1 + turn / (4 * L / n) * L);
   });
 }
 
-/* Jerk the path itself demands, at the speed hands naturally take curves
- * (two-thirds power law: slower where it bends more). */
-function pathJerk(path) {
-  const p = evenly(path, 300), L = lengthOf(p), timed = [{ ...p[0], t: 0 }]; let t = 0;
-  for (let i = 1; i < p.length; i++) {
-    const a = p[Math.max(0, i - 4)], b = p[i], c = p[Math.min(p.length - 1, i + 4)];
-    const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x),
-      (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
-    const bend = turn / (4 * L / 299) * L;
-    t += Math.cbrt(bend + 1); timed.push({ ...p[i], t });
-  }
-  for (const q of timed) q.t *= 1000 / t;
-  return motion(timed).D;
+function hesitations(m, goal, closed) {
+  const v = m.speed, ease = pace(goal, closed), w = v.map((s, i) => s / ease[nearest(m.pos[i], goal).i]);
+  const lv = level(v), lw = level(w);
+  // Lost share of speed. It must show both as is and after allowing for bends, and
+  // fidgets next to a standstill (pen settling, tiny hooks) count for little.
+  const loss = v.map((s, i) => Math.min(1 - s / (lv[i] || 1), 1 - w[i] / (lw[i] || 1)) * Math.min(1, lv[i] / (0.35 * m.top)));
+  const found = []; let cur = null, low = 0;
+  loss.forEach((d, i) => {
+    if (cur) {
+      if (d > cur.loss) { cur.loss = d; cur.at = i; }
+      if (d <= HARSH.DIP || d < cur.loss - 0.3) { cur.to = i; cur = null; low = d; }
+    } else {
+      low = Math.min(low, d);
+      if (d > HARSH.DIP && d > low + 0.05) found.push(cur = { from: i, to: i, at: i, loss: d });
+    }
+  });
+  if (cur) cur.to = loss.length - 1;
+  return { found, level: lv };
 }
 
 /* ---- marks ------------------------------------------------------------------- */
@@ -134,25 +140,23 @@ function grade(raw, target) {
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size);
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
-  const laps = target.closed ? Math.max(1, m.L / target.length) : 1;
-  const allowed = (720 + pathJerk(target.path) * laps ** 4)
-    * HARSH.HAND * Math.max(1, m.T / laps / HARSH.BRISK) ** HARSH.SLOW;
-  const excess = Math.max(0, Math.log(m.D / allowed));
-  const flow = 100 / (1 + (excess / HARSH.FLOW) ** 1.6);
+  const { found: dips, level: water } = hesitations(m, goal, target.closed);
+  const cost = d => HARSH.STOP * (Math.max(0, d - HARSH.DIP) / (1 - HARSH.DIP)) ** 1.2;
+  const continuity = 100 * dips.reduce((k, d) => k * (1 - cost(d.loss)), 1);
 
-  // corrections: separate bursts of jerk well above a clean stroke
-  const clean = Math.sqrt(allowed), spikes = [];
-  const gap = Math.max(4, Math.round(0.1 * m.jerk.length / m.T));
-  m.jerk.forEach((j, i) => {
-    if (j < clean * 2 || j < (m.jerk[i - 1] || 0) || j < (m.jerk[i + 1] || 0)) return;
-    const last = spikes[spikes.length - 1];
-    if (last !== undefined && i - last < gap) { if (j > m.jerk[last]) spikes[spikes.length - 1] = i; }
-    else spikes.push(i);
+  // wobble: the fast-changing part of the sideways error
+  const side = mine.map((q, i) => {
+    const h = hits[i], a = goal[h.i - 1], b = goal[h.i], l = dist(a, b) || 1;
+    return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
+  const slow = blur(side, 240 * 0.05 * Math.min(1, target.length / total));
+  const wobble = rms(side.map((e, i) => e - slow[i]));
+  const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
+  const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
   const score = Math.round(accuracy ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT));
-  return { score, letter: letter(score), accuracy, flow, error, mine, hits, motion: m, clean, spikes,
-    ratio: m.D / allowed, note: diagnose(target, mine, error), flowNote: flowNote(spikes.length, m, flow) };
+  return { score, letter: letter(score), accuracy, flow, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+    note: diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
 function diagnose(target, mine, error) {
@@ -194,12 +198,14 @@ function diagnose(target, mine, error) {
   return faults.sort((p, q) => q[0] - p[0])[0][1];
 }
 
-function flowNote(n, m, flow) {
-  if (flow >= 88) return 'One clean movement.';
-  if (n) return `${n} ${n === 1 ? 'correction' : 'corrections'} mid-stroke in ${m.T.toFixed(1)} s.`;
-  return m.T > 1.5 ? 'Hesitant. Commit and move faster.' : 'Slightly uneven speed.';
+function flowNote(dips, m, wobble, steady) {
+  if (!dips.length) return steady < 75 ? `Unbroken, but it shakes by ${wobble.toFixed(1)} px.` : 'One continuous movement.';
+  const worst = dips.reduce((a, b) => b.loss > a.loss ? b : a);
+  const where = Math.round(worst.at / m.speed.length * 100), lost = Math.round(worst.loss * 100);
+  if (worst.loss > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '');
+  return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
-root.Grade = { HARSH, grade, letter, motion, pathJerk, evenly, nearest, lengthOf };
+root.Grade = { HARSH, grade, letter, motion, evenly, nearest, lengthOf };
 if (typeof module !== 'undefined') module.exports = root.Grade;
 })(typeof window === 'undefined' ? globalThis : window);

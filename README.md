@@ -15,7 +15,7 @@ Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the 
 Lines, ellipses and curves, ten levels each. Score 75 or better three times to move up. Below 50 costs you one.
 
 - **Accuracy** is the RMS distance between stroke and target, measured both ways.
-- **Flow** is dimensionless jerk, `T⁵/L² · ∫|x‴|² dt`. The smoothest possible straight stroke from rest to rest scores 720. Curved targets get an allowance for the jerk their shape requires, and slow strokes and human hands get some slack.
+- **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.
 - The total is a weighted geometric mean, so one good half cannot rescue the other.
 
 Keys: Space for the next target, R to retry, Ctrl/Cmd+Z to undo in Draw.
