@@ -381,7 +381,7 @@ const Practice = (() => {
   }
   function next(same) {
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box(), choose());
-    result = null; probe = null; engine.load([]); show(); overlay();
+    unflash(); result = null; probe = null; engine.load([]); show(); overlay();
   }
 
   function show(extra) {
@@ -421,10 +421,20 @@ const Practice = (() => {
     $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
 
+  const FLASH = 1100; // ms the score stays by the pen before it fades
+  function flash(p, score) { // above the pen, clear of the hand, or below it near the top edge
+    const f = $('flash'), top = document.querySelector('header').offsetHeight + 8;
+    f.textContent = `${score}%`; f.className = 'on' + (score >= PASS ? ' good' : '');
+    const w = f.offsetWidth, h = f.offsetHeight, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), y = p.y - h - 30;
+    f.style.transform = `translate(${x}px, ${y < top ? p.y + 30 : y}px)`;
+    clearTimeout(flash.t); flash.t = setTimeout(unflash, FLASH);
+  }
+  const unflash = () => $('flash').classList.remove('on');
+
   function begin() { // drawing on a graded sheet is another go at the same target
     if (!result) return true;
     if (performance.now() - since < 150) return false; // the pen bouncing as it lifts
-    result = null; probe = null; engine.load([]); overlay(); // the last marks stay in the panel to compare
+    unflash(); result = null; probe = null; engine.load([]); overlay(); // the last marks stay in the panel to compare
     return true;
   }
   function end(raw, data) {
@@ -444,7 +454,7 @@ const Practice = (() => {
     if (was && !d.clear) extra = `Direction lost, average ${Math.round(mean(d))}`;
     else if (!was && d.clear && left) extra = `Direction cleared, ${left} to go`;
     else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
-    keep(); show(extra); overlay();
+    keep(); show(extra); overlay(); flash(b, r.score);
   }
 
   function overlay() {
