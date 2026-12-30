@@ -8,7 +8,9 @@
  *               D = T^5 / L^2 * integral(|jerk|^2 dt)
  *           The smoothest possible rest-to-rest straight move scores exactly 720.
  *           Curved targets need some jerk just to follow the path, so that is
- *           computed for each target and allowed for.
+ *           computed for each target and allowed for. D also explodes with time (the
+ *           same wobble costs 64 times more in a stroke twice as long), so careful
+ *           strokes get part of that back, and every hand gets some slack.
  */
 (function (root) {
 'use strict';
@@ -17,7 +19,10 @@
 const HARSH = {
   TOL: 0.012,     // error, as a fraction of target size, that scores 37
   TOL_MIN: 3,     // ...but never less than this many pixels
-  FLOW: 2.2,      // e-folds of excess jerk that score 50
+  FLOW: 3.5,      // e-folds of excess jerk that score 50; higher = kinder
+  HAND: 3,        // jerk any good hand is allowed, times the theoretical minimum
+  SLOW: 2,        // extra allowance for long strokes: 0 = none, 6 = speed ignored
+  BRISK: 0.8,     // seconds; strokes shorter than this get no extra allowance
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
 const GRADES = [[95, 'S'], [88, 'A'], [75, 'B'], [62, 'C'], [50, 'D'], [0, 'F']];
@@ -115,7 +120,8 @@ function grade(raw, target) {
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
   const laps = target.closed ? Math.max(1, m.L / target.length) : 1;
-  const allowed = 720 + pathJerk(target.path) * laps ** 4;
+  const allowed = (720 + pathJerk(target.path) * laps ** 4)
+    * HARSH.HAND * Math.max(1, m.T / laps / HARSH.BRISK) ** HARSH.SLOW;
   const excess = Math.max(0, Math.log(m.D / allowed));
   const flow = 100 / (1 + (excess / HARSH.FLOW) ** 1.6);
 
@@ -123,7 +129,7 @@ function grade(raw, target) {
   const clean = Math.sqrt(allowed), spikes = [];
   const gap = Math.max(4, Math.round(0.05 * m.jerk.length / m.T));
   m.jerk.forEach((j, i) => {
-    if (j < clean * 3 || j < (m.jerk[i - 1] || 0) || j < (m.jerk[i + 1] || 0)) return;
+    if (j < clean * 2.5 || j < (m.jerk[i - 1] || 0) || j < (m.jerk[i + 1] || 0)) return;
     const last = spikes[spikes.length - 1];
     if (last !== undefined && i - last < gap) { if (j > m.jerk[last]) spikes[spikes.length - 1] = i; }
     else spikes.push(i);
