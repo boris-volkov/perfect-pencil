@@ -33,7 +33,7 @@ Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to u
 | --- | --- |
 | Tip shape, darkness, layering, paper texture | `LEAD` in `js/pencil.js` |
 | Paper color | `PAPER` in `js/pencil.js` |
-| How harsh the grader is | `HARSH` and `GRADES` in `js/grade.js` |
+| How harsh the grader is | `HARSH` in `js/grade.js` |
 | Target shapes and difficulty | `js/drills.js` |
 
 Drawings and progress are kept in this browser only.

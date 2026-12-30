@@ -277,8 +277,8 @@ const Practice = (() => {
     rose(s);
     $('history').innerHTML = s.scores.slice(-20).map(v => `<i class="${v >= PASS ? 'good' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('');
     if (!result) return;
-    $('letter').textContent = result.letter; $('score').textContent = `${result.score} / 100`;
-    $('letter').classList.remove('pop'); void $('letter').offsetWidth; $('letter').classList.add('pop');
+    $('score').textContent = `${result.score}%`;
+    $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop');
     $('notes').textContent = `${result.note} ${result.flowNote}`;
     for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
     $('graph-title').textContent = result.width ? 'Thickness along the line' : 'Speed through the stroke';

@@ -81,7 +81,7 @@ function ribbon(level, path) {
     const a = path[Math.max(0, i - 3)], b = path[Math.min(240, i + 3)], t = Math.atan2(b.y - a.y, b.x - a.x) - Drills.lean;
     width[i] = Math.min(width[i], 2 * Math.hypot(k.a * Math.sin(t), k.b * Math.cos(t)));
   });
-  return { path, width, slack: 2, hints: [] };
+  return { path, width, slack: 1.2, hints: [] };
 }
 
 const DRILLS = {

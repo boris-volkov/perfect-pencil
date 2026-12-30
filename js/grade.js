@@ -24,8 +24,8 @@
 
 /* ---- how harsh? ---------------------------------------------------------- */
 const HARSH = {
-  TOL: 0.012,     // error, as a fraction of target size, that scores 37
-  TOL_MIN: 3,     // ...but never less than this many pixels
+  TOL: 0.011,     // error, as a fraction of target size, that scores 37
+  TOL_MIN: 2.7,    // ...but never less than this many pixels
   DIP: 0.2,       // speed loss that is forgiven
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
@@ -33,11 +33,9 @@ const HARSH = {
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
   WIDTH: 0.24,    // thickness error, as a share of (target + 8 px), that scores 37; higher = kinder
   GIVE: 1,        // px of thickness error that is free
-  WIDTH_SHARE: 0.6, // thickness' share of the total in the weight drill
-  WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
+  WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
+  WEIGHT: 0.7,    // accuracy's share of the total (geometric mean)
 };
-const GRADES = [[95, 'S'], [88, 'A'], [75, 'B'], [62, 'C'], [50, 'D'], [0, 'F']];
-const letter = s => GRADES.find(g => s >= g[0])[1];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const lengthOf = p => { let L = 0; for (let i = 1; i < p.length; i++) L += dist(p[i], p[i - 1]); return L; };
@@ -195,7 +193,7 @@ function grade(raw, target) {
   const cost = costs({ score, mine, m, dips, accuracy, continuity, steady, width,
     off: missed > weighed(strays) ? spread(mine.length, gaps.map(q => [q.i, q.d ** 2])) : strays.map((d, i) => (d * mine[i].w) ** 2),
     shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
-  return { target, cost, score, letter: letter(score), accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+  return { target, cost, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
     note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
@@ -372,6 +370,6 @@ function flowNote(all, m, wobble, steady) {
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
-root.Grade = { HARSH, ellipsePath, ellipseOf, grade, letter, motion, evenly, nearest, lengthOf };
+root.Grade = { HARSH, ellipsePath, ellipseOf, grade, motion, evenly, nearest, lengthOf };
 if (typeof module !== 'undefined') module.exports = root.Grade;
 })(typeof window === 'undefined' ? globalThis : window);
