@@ -365,8 +365,8 @@ const Practice = (() => {
 
   function box() {
     const wide = innerWidth >= 760, top = document.querySelector('header').offsetHeight + 28;
-    const right = wide ? 344 : 28, bottom = wide ? 28 : 330;
-    const left = innerWidth >= 1000 ? 224 : 32; // clear of the pencil window
+    const right = 28, bottom = wide ? 28 : 330;
+    const left = wide ? 294 : 32; // clear of the pencil window and the panel
     return { x: left, y: top, w: Math.max(120, innerWidth - left - 4 - right), h: Math.max(120, innerHeight - top - bottom) };
   }
   function choose() { // a direction still to clear, weakest first, but not the same one twice running
