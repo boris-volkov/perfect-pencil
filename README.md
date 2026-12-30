@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.h
 
 ## Draw
 
-The lead is a solid of revolution with profile `z = K·r^1.4`: a parabola with a sharper tip. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
+The lead is a solid of revolution with profile `z = K·r^1.35`: a parabola with a sharper tip. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
@@ -24,7 +24,7 @@ Keys: Space for the next target, R to retry, Ctrl/Cmd+Z to undo in Draw.
 
 | Want to change | Look at |
 | --- | --- |
-| Tip shape, darkness, paper bite | `LEAD` in `js/pencil.js` |
+| Tip shape, darkness, paper texture | `LEAD` in `js/pencil.js` |
 | How harsh the grader is | `HARSH` and `GRADES` in `js/grade.js` |
 | Target shapes and difficulty | `js/drills.js` |
 

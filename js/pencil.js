@@ -1,15 +1,15 @@
 /* The pencil.
  *
  * GEOMETRY. The lead is a solid of revolution with profile  z = K * r^P.
- * P = 1 is a cone, P = 2 a parabola; 1.4 is a parabola with a sharper tip.
+ * P = 1 is a cone, P = 2 a parabola; 1.35 is a parabola with a sharper tip.
  * Lean it by `tilt` and the side of the curve touches the paper where its slope
  * equals tan(tilt). Press it in by `depth` and the part below the paper line is
  * the contact patch. Everything the pencil draws comes from that patch, and the
  * profile window draws the same curve.
  *
  * RENDERING. Patches are stamped as ellipses into a float texture (WebGL2).
- * Each stamp is tested against a paper height map, so light pressure only
- * catches the peaks and heavy pressure fills the valleys.
+ * A fine paper height map varies how much lead each spot takes. It tints the
+ * shading but never leaves bare holes; TOOTH sets how much of it shows.
  *
  * All lengths are CSS pixels. Tilt is radians from vertical.
  */
@@ -18,13 +18,14 @@
 
 /* ---- tune the feel here ------------------------------------------------ */
 const LEAD = {
-  P: 1.4,          // profile exponent: lower = sharper tip, faster widening
-  R45: 1.5,        // radius that touches at 45 degrees; bigger = blunter
-  RMAX: 52,        // radius of the whole lead
+  P: 1.35,         // profile exponent: lower = sharper tip, faster widening
+  R45: 3.0,        // radius that touches at 45 degrees; bigger = blunter
+  RMAX: 80,        // radius of the whole lead
   DEPTH: 0.25,     // how far the lead sinks in at medium pressure
-  MAX_TILT: 76 * Math.PI / 180,
+  MAX_TILT: 71 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // overall darkness
   BITE: 1.25,      // how deep pressure reaches into the paper grain
+  TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const K = 1 / (LEAD.P * Math.pow(LEAD.R45, LEAD.P - 1));
 const height = r => K * Math.pow(Math.abs(r), LEAD.P);
@@ -148,20 +149,20 @@ void main(){ r=box.zw; fb=ink.yz; v=corner*(r+1.); float c=cos(ink.x),s=sin(ink.
   at=box.xy+vec2(c*v.x-s*v.y,s*v.x+c*v.y); gl_Position=vec4(at/page*2.-1.,0,1); }`;
 const STAMP_FS = `#version 300 es
 precision highp float; in vec2 v; in vec2 at; flat in vec2 r; flat in vec2 fb;
-uniform sampler2D grain; uniform float dpr; out vec4 o;
+uniform sampler2D grain; uniform float dpr, tooth; out vec4 o;
 void main(){ vec2 q=v/r; float p=length(q), g=max(length(q/r),1e-4);
   float cover=clamp(.5-(p-1.)*p/g*dpr,0.,1.);
   float body=mix(.45,1.,sqrt(max(0.,1.-p*p)));
-  float h=texture(grain,at*1.5/${GRAIN}.).r, t=1.-fb.y;
-  float d=fb.x*cover*body*smoothstep(t-.35,t+.35,h);
+  float h=texture(grain,at*2./${GRAIN}.).r, t=1.-fb.y;
+  float d=fb.x*cover*body*mix(1.,smoothstep(t-.6,t+.6,h),tooth);
   o=vec4(d); }`;
 const PAGE_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 uv;
 void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`;
 const PAGE_FS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page; out vec4 o;
-void main(){ float d=min(texture(ink,uv).r,1.), h=texture(grain,uv*page*1.5/${GRAIN}.).r;
-  vec3 paper=vec3(.968,.966,.955)+(h-.5)*.016;
+void main(){ float d=min(texture(ink,uv).r,1.), h=texture(grain,uv*page*2./${GRAIN}.).r;
+  vec3 paper=vec3(.968,.966,.955)+(h-.5)*.006;
   o=vec4(mix(paper,vec3(.115,.112,.12),d*.95),1); }`;
 
 class Engine {
@@ -241,6 +242,7 @@ class Engine {
     gl.useProgram(this.stampProg.p); gl.bindVertexArray(this.stampVao);
     gl.uniform2f(this.stampProg.u('page'), this.w, this.h);
     gl.uniform1f(this.stampProg.u('dpr'), this.dpr); gl.uniform1i(this.stampProg.u('grain'), 1);
+    gl.uniform1f(this.stampProg.u('tooth'), LEAD.TOOTH);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); // graphite saturates
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / N);
@@ -295,7 +297,7 @@ function drawTip(canvas, tilt, pressure, down) {
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const g = canvas.getContext('2d'), S = w / 185, th = Math.min(tilt, LEAD.MAX_TILT);
+  const g = canvas.getContext('2d'), S = w / 285, th = Math.min(tilt, LEAD.MAX_TILT);
   const k = contact(th, pressure), s = Math.sin(th), c = Math.cos(th);
   const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
   g.setTransform(d, 0, 0, d, 0, 0);
