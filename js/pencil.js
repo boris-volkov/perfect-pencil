@@ -1,7 +1,7 @@
 /* The pencil.
  *
  * GEOMETRY. The lead is a solid of revolution with profile  z = K * r^P.
- * P = 1 is a cone, P = 2 a parabola; 1.35 is a parabola with a sharper tip.
+ * P = 1 is a cone, P = 2 a parabola; 1.22 is a parabola with a sharper tip.
  * Lean it by `tilt` and the side of the curve touches the paper where its slope
  * equals tan(tilt). Press it in by `depth` and the part below the paper line is
  * the contact patch. Everything the pencil draws comes from that patch, and the
@@ -18,11 +18,11 @@
 
 /* ---- tune the feel here ------------------------------------------------ */
 const LEAD = {
-  P: 1.35,         // profile exponent: lower = sharper tip, faster widening
+  P: 1.22,         // profile exponent: lower = sharper tip, faster widening
   R45: 3.0,        // radius that touches at 45 degrees; bigger = blunter
-  RMAX: 80,        // radius of the whole lead
+  RMAX: 120,       // radius of the whole lead
   DEPTH: 0.25,     // how far the lead sinks in at medium pressure
-  MAX_TILT: 71 * Math.PI / 180, // leaning further rests here, on the widest part
+  MAX_TILT: 65 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // overall darkness
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
@@ -304,7 +304,7 @@ function drawTip(canvas, tilt, pressure, down) {
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const g = canvas.getContext('2d'), S = w / 285, th = Math.min(tilt, LEAD.MAX_TILT);
+  const g = canvas.getContext('2d'), S = w / 335, th = Math.min(tilt, LEAD.MAX_TILT);
   const k = contact(th, pressure), s = Math.sin(th), c = Math.cos(th);
   const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
   g.setTransform(d, 0, 0, d, 0, 0);
