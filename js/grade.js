@@ -165,12 +165,10 @@ function grade(raw, target) {
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
 
   let spin = 0;
-  if (target.circle) { // the size is yours to choose: compare with the true circle around the dot, as big as yours is on average
-    const c = target.circle, p = evenly(raw, 240), { turns, swept } = lapsOf(p);
+  if (target.circle) { // which way round it was drawn
+    const { turns, swept } = lapsOf(evenly(raw, 240));
     if (turns < 0.9) return { reject: 'Go all the way around the dot.' };
     spin = Math.sign(swept[239]);
-    const r = p.reduce((s, q) => s + dist(q, c) * q.w, 0) / p.reduce((s, q) => s + q.w, 0), path = ellipsePath({ x: c.x, y: c.y, a: r, b: r, rot: 0 });
-    target = { ...target, circle: { ...c, r }, path, length: lengthOf(path) };
   }
 
   // 240 samples a lap, so loops are measured as finely as a single pass
@@ -309,6 +307,7 @@ function diagnose(target, mine, error) {
     if (target.circle) {
       const lie = ['wider than tall', 'longer along ╱ than ╲', 'taller than wide', 'longer along ╲ than ╱'][sector(M.rot, 4)];
       faults.push([(M.a - M.b) / 1.4, `It is oval: ${px(2 * (M.a - M.b))} ${lie}.`]);
+      faults.push([Math.abs(E + S) / 4, `It is ${px((E + S) / 2)} too ${E + S > 0 ? 'big' : 'small'} across.`]);
     } else faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
     if (!target.circle) faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
     faults.push([Math.hypot(dx, dy), `It should sit ${Math.abs(dx) > Math.abs(dy) ? way(dx, 'further left', 'further right') : way(dy, 'higher', 'lower')}.`]);

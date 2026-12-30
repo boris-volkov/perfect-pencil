@@ -522,7 +522,7 @@ const Practice = (() => {
     // strokes count for the direction they were really drawn in, ellipses for what they are
     const a = raw[0], b = raw[raw.length - 1], was = s.dirs.map(d => d.clear);
     if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-    else if (target.closed) for (const i of r.now = target.circle ? Drills.circleBins(r.target.circle.r, r.spin > 0, box()) : target.bins) credit(s.dirs[i], r.score);
+    else if (target.closed) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
     else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
     const left = s.dirs.filter(q => !q.clear).length, lost = s.dirs.filter((d, i) => was[i] && !d.clear), won = s.dirs.filter((d, i) => !was[i] && d.clear).length;
     const names = test => s.dirs.map((d, i) => test(d, i) ? sorts().names[i] : '').filter(Boolean).join(', ');

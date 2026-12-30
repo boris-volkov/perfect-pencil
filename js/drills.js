@@ -31,7 +31,6 @@ const SPLIT = { span: [0.14, 0.245], round: [0.545, 0.75] };
 const span = (size, l) => rand(...[[0.115 - 0.005 * l, 0.13], [0.15, 0.235], [0.26, 0.28 + 0.01 * l]][size]);
 const round = (shape, l) => rand(...[[0.44 - 0.028 * l, 0.53 - 0.026 * l], [0.565, 0.73], [0.77, 0.9 + 0.004 * l]][shape]);
 const class3 = (v, [a, b]) => v < a ? 0 : v < b ? 1 : 2;
-const circleBins = (r, clockwise, box) => [class3(r / Math.min(box.w, box.h), SPLIT.span), clockwise ? 3 : 4];
 /* Which three groups an ellipse belongs to, as places in the names above. */
 function bins(path, box) {
   const e = Grade.ellipseOf(path);
@@ -139,11 +138,11 @@ const DRILLS = {
     },
   },
   circle: {
-    name: 'Circles', how: 'Draw a perfect circle around the dot. The arrow shows about how big, and which way to go.',
+    name: 'Circles', how: 'Draw a perfect circle around the dot. The arrow lies on it and shows which way to go.',
     make(level, box, want) {
       const r = Math.min(box.w, box.h) * span(want[0], level), all = Grade.ellipsePath({ x: 0, y: 0, a: r, b: r, rot: 0 });
       const { path } = place(all, box), c = { x: path[0].x - r, y: path[0].y, r, clockwise: want[1] === 3 };
-      return { path, closed: true, hidden: true, circle: c, bins: circleBins(r, c.clockwise, box), slack: 1.1 - 0.03 * level, hints: [] };
+      return { path, closed: true, hidden: true, circle: c, bins: want.slice(), slack: 1.25 - 0.03 * level, hints: [] };
     },
   },
   curve: {
@@ -195,5 +194,5 @@ function make(kind, level, box, dir = SORTS[kind] ? SORTS[kind].groups.map(g => 
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
 const ways = kind => SORTS[kind] ? SORTS[kind].names.length : 8;
-root.Drills = { DRILLS, make, ways, SORTS, circleBins, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
+root.Drills = { DRILLS, make, ways, SORTS, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);
