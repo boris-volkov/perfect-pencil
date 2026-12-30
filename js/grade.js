@@ -95,14 +95,15 @@ function level(v) {
   return out;
 }
 
-/* Relative speed the target invites at each point: slower where it bends. */
+/* Relative speed the target invites at each point: slower where it bends. The constant
+ * stops open curves, which can be dead straight in places, from inviting infinite speed. */
 function pace(goal, closed) {
   const L = lengthOf(goal), n = goal.length - 1;
   return goal.map((b, i) => {
     const a = goal[closed ? (i - 4 + n) % n : Math.max(0, i - 4)], c = goal[closed ? (i + 4) % n : Math.min(n, i + 4)];
     const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
     const turn = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
-    return 1 / Math.cbrt(1 + turn / (4 * L / n) * L);
+    return 1 / Math.cbrt((closed ? 0.05 : 1) + turn / (4 * L / n) * L);
   });
 }
 
@@ -133,7 +134,9 @@ function grade(raw, target) {
   const m = motion(raw);
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
 
-  const mine = evenly(raw, 240);
+  // 240 samples a lap, so loops are measured as finely as a single pass
+  const samples = Math.round(240 * (target.closed ? Math.max(1, Math.min(6, total / target.length)) : 1));
+  const mine = evenly(raw, samples);
   if (target.axis) {
     target = onAxis(target, mine);
     if (!target) return { reject: 'That is not an ellipse yet. Go all the way around.' };
@@ -157,7 +160,7 @@ function grade(raw, target) {
     const h = near[i], a = ref[h.i - 1], b = ref[h.i], l = dist(a, b) || 1;
     return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
-  const slow = blur(side, 240 * 0.05 * Math.min(1, target.length / total));
+  const slow = blur(side, samples * 0.05 * Math.min(1, target.length / total));
   const wobble = rms(side.map((e, i) => e - slow[i]));
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
@@ -180,8 +183,24 @@ function onAxis(target, mine) {
   return { ...target, path, length: lengthOf(path) };
 }
 
-/* The ellipse with the same area moments as a closed stroke, however many laps. */
-function ellipseOf(p) {
+/* How many times a stroke goes around, and the part of it that is whole laps. */
+function lapsOf(p) {
+  const xs = p.map(q => q.x), ys = p.map(q => q.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const swept = [0];
+  for (let i = 1; i < p.length; i++) {
+    const ax = p[i - 1].x - cx, ay = p[i - 1].y - cy, bx = p[i].x - cx, by = p[i].y - cy;
+    swept.push(swept[i - 1] + Math.atan2(ax * by - ay * bx, ax * bx + ay * by) / (2 * Math.PI));
+  }
+  const turns = Math.abs(swept[p.length - 1]), whole = Math.floor(turns + 0.02);
+  const end = whole ? swept.findIndex(v => Math.abs(v) >= whole) : -1;
+  return { turns, whole: end > 0 ? p.slice(0, end + 1) : p };
+}
+
+/* The ellipse with the same area moments as a stroke. Loops are averaged, and a last
+ * unfinished loop is left out, so it does not matter where the pencil comes up. */
+function ellipseOf(stroke) {
+  const p = lapsOf(stroke).whole;
   let A = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
   const o = p[0];
   p.forEach((q, i) => {
@@ -215,7 +234,8 @@ function diagnose(target, mine, error) {
     if (!M) return 'That does not close into an ellipse.';
     const E = 2 * (M.a - T.a), S = 2 * (M.b - T.b), dx = T.x - M.x, dy = T.y - M.y;
     let turn = (T.rot - M.rot) * 180 / Math.PI; turn -= 180 * Math.round(turn / 180);
-    const gap = Math.min(...mine.slice(-60).map(q => dist(q, mine[0])));
+    const { turns } = lapsOf(mine);
+    if (turns < 0.93) return `You only went ${Math.round(turns * 100)}% of the way around.`;
     if (target.axis && Math.abs(turn) > 45) return 'Too narrow. The given line has to stay the shorter axis.';
     const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + nearest(q, own).d ** 2, 0) / mine.length);
     faults.push([uneven, `Not a true ellipse: it is lopsided by about ${px(uneven)}.`]);
@@ -224,7 +244,6 @@ function diagnose(target, mine, error) {
     faults.push([Math.hypot(dx, dy), `It should sit ${Math.abs(dx) > Math.abs(dy) ? way(dx, 'further left', 'further right') : way(dy, 'higher', 'lower')}.`]);
     faults.push([Math.abs(turn) * Math.PI / 180 * (T.a - T.b) * 0.7, `Turn it ${Math.abs(turn).toFixed(0)}° ${turn > 0 ? 'clockwise' : 'counterclockwise'}.`
       + (target.kind === 'cube' ? ' The short axis follows the edges that leave that face.' : '')]);
-    faults.push([gap * 0.5, `The ends miss each other by ${px(gap)}.`]);
   } else {
     const goal = evenly(target.path, 240), third = [0, 0, 0];
     goal.forEach((q, i) => { third[Math.min(2, i / 80 | 0)] += nearest(q, mine).d / 80; });
