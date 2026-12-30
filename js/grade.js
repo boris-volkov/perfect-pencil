@@ -66,6 +66,12 @@ function nearest(q, line) { // closest point on a polyline
   return { x: bx, y: by, d: Math.sqrt(best), i: at };
 }
 
+/* Compass direction of a movement, 0..n-1 from east, counterclockwise. Screen angles run clockwise. */
+const sector = (angle, n) => ((Math.round(-angle / (Math.PI / 4)) % n) + n) % n;
+/* The direction a path is going at each of its points, and the share of it that goes each way. */
+const headings = p => p.map((_, i) => { const a = p[Math.max(0, i - 4)], b = p[Math.min(p.length - 1, i + 4)]; return sector(Math.atan2(b.y - a.y, b.x - a.x), 8); });
+const shares = dirs => { const out = new Array(8).fill(0); for (const d of dirs) out[d] += 1 / dirs.length; return out; };
+
 /* ---- motion ---------------------------------------------------------------- */
 function blur(v, width) { // Gaussian; odd reflection keeps the ends where they are
   const n = v.length - 1, half = Math.min(n, Math.ceil(3 * width));
@@ -172,7 +178,7 @@ function grade(raw, target) {
   const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
   const error = Math.max(weighed(strays), missed);
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
-  const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
+  const exact = e => 100 * Math.exp(-((e / tol) ** 1.25)), accuracy = exact(error);
 
   // Judge flow against the ellipse you did draw, so a misplaced one is not marked down twice.
   const own = target.closed && ellipseOf(mine), ref = own ? evenly(ellipsePath(own), 240) : goal;
@@ -192,14 +198,26 @@ function grade(raw, target) {
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
-  let score = accuracy ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT);
   const width = target.width && thickness(target, mine, goal);
-  if (width) score = score ** (1 - HARSH.WIDTH_SHARE) * width.score ** HARSH.WIDTH_SHARE;
-  score = Math.round(score);
+  const total100 = (acc, wide) => { const s = acc ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT); return width ? s ** (1 - HARSH.WIDTH_SHARE) * wide ** HARSH.WIDTH_SHARE : s; };
+  const score = Math.round(total100(accuracy, width && width.score));
+
+  // A curve goes several ways: mark each stretch for the direction it really went. Flow is
+  // one movement from end to end, so all of them share it.
+  let parts = null;
+  if (target.mix) {
+    const back = dist(mine[0], goal[0]) > dist(mine[0], goal[239]), dirs = headings(goal).map(d => back ? (d + 4) % 8 : d);
+    parts = shares(dirs).map((share, dir) => ({ dir, share })).filter(p => p.share >= 0.08);
+    for (const p of parts) {
+      let s = 0, n = 0; hits.forEach((h, i) => { if (dirs[h.i] === p.dir) { s += (h.d * mine[i].w) ** 2; n += mine[i].w ** 2; } });
+      const e = Math.max(n ? Math.sqrt(s / n) : 0, rms(gaps.filter((_, i) => dirs[i] === p.dir).map(q => q.d)));
+      p.score = total100(exact(e), width && widthScore(width.off.filter((_, i) => dirs[back ? 239 - i : i] === p.dir)));
+    }
+  }
   const cost = costs({ score, mine, m, dips, accuracy, continuity, steady, width,
     off: missed > weighed(strays) ? spread(mine.length, gaps.map(q => [q.i, q.d ** 2])) : strays.map((d, i) => (d * mine[i].w) ** 2),
     shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
-  return { target, cost, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+  return { target, cost, parts, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
     note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
@@ -340,6 +358,8 @@ function costs({ score, mine, m, dips, accuracy, continuity, steady, width, off,
   return { lost, worst: best };
 }
 
+const widthScore = squares => 100 * Math.exp(-((Math.sqrt(squares.reduce((s, v) => s + v, 0) / squares.length) / HARSH.WIDTH) ** 1.25));
+
 /* Thickness of the mark across the direction of travel, compared along the target. */
 function thickness(target, mine, goal) {
   const n = mine.length - 1, drawn = mine.map((q, i) => {
@@ -360,7 +380,7 @@ function thickness(target, mine, goal) {
   // The very ends count for less, since the pencil turns a little as it lands and lifts.
   const off = want.map((v, i) => { const d = Math.log((got[i] + HARSH.FINE) / (v + HARSH.FINE));
     return Math.sign(d) * Math.max(0, Math.abs(d) - HARSH.GIVE) * Math.min(1, (Math.min(i, m - i) + 2) / 12); });
-  const score = 100 * Math.exp(-((Math.sqrt(off.reduce((s, v) => s + v * v, 0) / off.length) / HARSH.WIDTH) ** 1.25));
+  const score = widthScore(off.map(v => v * v));
   let worst = 0; const run = 40; // the stretch that was furthest out
   const mean = (a, i) => a.slice(i, i + run).reduce((s, v) => s + v, 0) / run;
   for (let i = 0; i + run <= off.length; i += 5) if (Math.abs(mean(off, i)) > Math.abs(mean(off, worst))) worst = i;
@@ -379,6 +399,6 @@ function flowNote(all, m, wobble, steady) {
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
-root.Grade = { HARSH, ellipsePath, ellipseOf, grade, motion, evenly, nearest, lengthOf };
+root.Grade = { HARSH, sector, headings, shares, ellipsePath, ellipseOf, grade, motion, evenly, nearest, lengthOf };
 if (typeof module !== 'undefined') module.exports = root.Grade;
 })(typeof window === 'undefined' ? globalThis : window);

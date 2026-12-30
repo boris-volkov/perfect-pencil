@@ -14,7 +14,7 @@ function place(path, box) { // move a path to a random spot that keeps it inside
 
 /* Directions. Strokes have eight, by the way they are drawn: 0 is east, then counterclockwise
  * (1 is north-east, and so on). Ellipses have four, by the way the long axis lies. */
-const sector = (angle, n) => ((Math.round(-angle / (Math.PI / 4)) % n) + n) % n; // screen angles run clockwise
+const { sector } = Grade;
 const heading = dir => -(dir * Math.PI / 4 + rand(-0.32, 0.32));
 const across = path => sector(Grade.ellipseOf(path).rot, 4);
 
@@ -166,6 +166,8 @@ const DRILLS = {
 
 function make(kind, level, box, dir = 0) {
   const t = DRILLS[kind].make(level, box, dir), xs = t.path.map(p => p.x), ys = t.path.map(p => p.y);
+  // a curve goes several ways: how much of it goes each way
+  if (kind === 'curve' || kind === 'weightcurve') t.mix = Grade.shares(Grade.headings(Grade.evenly(t.path, 240)));
   return { kind, ...t, dir: t.closed ? across(t.path) : dir, length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
