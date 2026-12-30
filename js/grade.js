@@ -1,6 +1,6 @@
 /* The grader. Pure functions, no DOM.
  *
- * ACCURACY  RMS distance between stroke and target, measured both ways so that
+ * ACCURACY  RMS distance between the middle of the stroke and the target, measured both ways so that
  *           skipping part of the target costs as much as wandering off it.
  *
  * FLOW      One committed movement, judged mostly on the speed of the pen.
@@ -143,8 +143,12 @@ function hesitations(m, goal, closed) {
 
 /* ---- marks ------------------------------------------------------------------- */
 function grade(raw, target) {
-  // a tilted lead marks beside the stylus, so with thickness in play follow the mark itself
-  if (target.width) raw = raw.map(q => ({ ...q, x: q.mx, y: q.my }));
+  // Judge the middle of the mark, not the stylus: a tilted lead marks to one side of it.
+  // The offset is smoothed a little, since tilt sensors jitter more than the hand does.
+  if (raw.length && raw[0].mx !== undefined) {
+    const ox = blur(raw.map(q => q.mx - q.x), 3), oy = blur(raw.map(q => q.my - q.y), 3);
+    raw = raw.map((q, i) => ({ ...q, x: q.x + ox[i], y: q.y + oy[i] }));
+  }
   const total = lengthOf(raw);
   const inks = raw.map(q => (q.ink || 0) + 1e-4), darkest = [...inks].sort((a, b) => a - b)[Math.floor(inks.length * 0.95)];
   raw = raw.map((q, i) => ({ ...q, w: Math.min(1, inks[i] / darkest) ** HARSH.SOFT }));
