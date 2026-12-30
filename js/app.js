@@ -1,0 +1,318 @@
+/* Wiring: pointer input, the two modes, saving. */
+{
+'use strict';
+const $ = id => document.getElementById(id);
+const { Engine, Stroke, contact, drawTip } = Pencil;
+const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
+const RED = '#c8232c', GUIDE = '#2f9fc4', LEAD = '#232226';
+let engine, mode = 'draw';
+
+const toast = text => {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2600);
+};
+
+/* ---- saving the drawing (this browser only) --------------------------------- */
+const store = { db: null, run(fn) { try { if (this.db) fn(this.db.transaction('strokes', 'readwrite').objectStore('strokes')); } catch (e) {} } };
+const page = { strokes: [], redo: [], cleared: null, seq: 0 };
+
+function openStore() {
+  try {
+    const r = indexedDB.open('perfect-pencil', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('strokes', { keyPath: 'id' });
+    r.onsuccess = () => {
+      store.db = r.result;
+      store.run(s => { s.getAll().onsuccess = e => {
+        const saved = e.target.result;
+        if (!saved.length || page.strokes.length || pen.active) return;
+        page.strokes = saved; page.seq = saved[saved.length - 1].id;
+        $('hello').hidden = true;
+        if (mode === 'draw') { engine.load(page.strokes); buttons(); }
+      }; });
+    };
+  } catch (e) { /* private browsing: the page just is not kept */ }
+}
+
+/* ---- pen -------------------------------------------------------------------------- */
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, down: false, stale: true };
+
+function read(e) { // one pointer sample -> what the pencil needs
+  const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  if (e.pointerType === 'pen') {
+    p.pressure = e.pressure || 0;
+    if (typeof e.altitudeAngle === 'number') { p.tilt = Math.PI / 2 - e.altitudeAngle; p.az = e.azimuthAngle; }
+    else {
+      const u = Math.tan((e.tiltX || 0) * Math.PI / 180), v = Math.tan((e.tiltY || 0) * Math.PI / 180);
+      p.tilt = Math.atan(Math.hypot(u, v)); p.az = Math.atan2(v, u);
+    }
+  } else { // mouse and finger: invent a believable hand
+    const a = pen.active;
+    let v = 0;
+    if (a && a.last) {
+      const d = Math.hypot(p.x - a.last.x, p.y - a.last.y); a.run += d;
+      a.v += (d / Math.max(1, p.t - a.last.t) - a.v) * 0.15; v = a.v;
+    }
+    p.pressure = Math.min(1, 0.4 + (a ? a.run : 40) / 60) * (0.58 - 0.16 * Math.min(1, v / 2.5));
+    p.tilt = (pen.shift ? 70 : 35) * Math.PI / 180; p.az = Math.PI / 4;
+  }
+  return p;
+}
+
+const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure || pen.pressure; pen.stale = true; };
+
+paper.addEventListener('pointerdown', e => {
+  if (pen.active || e.button > 0) return;
+  if (e.pointerType === 'pen') pen.seen = true;
+  else if (e.pointerType === 'touch' && pen.seen) return; // palm
+  e.preventDefault();
+  if (document.activeElement) document.activeElement.blur();
+  if (mode === 'practice' && !Practice.begin()) return;
+  try { paper.setPointerCapture(e.pointerId); } catch (x) {}
+  if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
+  pen.active = { id: e.pointerId, stroke: new Stroke(), raw: [], data: [], run: 0, v: 0, last: null };
+  pen.down = true; feed(e);
+});
+
+function feed(e) {
+  const a = pen.active, list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const s of list.length ? list : [e]) {
+    const p = read(s);
+    if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
+    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t }); a.last = p; note(p);
+  }
+  flush(a);
+}
+function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
+
+paper.addEventListener('pointermove', e => {
+  if (pen.active) { if (e.pointerId === pen.active.id) feed(e); }
+  else if (e.pointerType !== 'touch') note(read(e));
+});
+function finish(e) {
+  const a = pen.active;
+  if (!a || e.pointerId !== a.id) return;
+  a.stroke.end(); flush(a); pen.active = null; pen.down = false; pen.stale = true;
+  const data = new Float32Array(a.data.reduce((n, d) => n + d.length, 0));
+  a.data.reduce((n, d) => (data.set(d, n), n + d.length), 0);
+  if (mode === 'practice') return Practice.end(a.raw, data);
+  const s = { id: ++page.seq, data };
+  engine.push(s); page.redo = []; page.cleared = null;
+  store.run(o => o.put(s)); buttons();
+}
+paper.addEventListener('pointerup', finish);
+paper.addEventListener('pointercancel', finish);
+for (const type of ['touchstart', 'touchmove']) paper.addEventListener(type, e => e.preventDefault(), { passive: false });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---- draw mode ------------------------------------------------------------------------- */
+function buttons() {
+  $('undo').disabled = !page.strokes.length && !page.cleared;
+  $('redo').disabled = !page.redo.length;
+  $('clear').disabled = $('save').disabled = !page.strokes.length;
+}
+function undo() {
+  if (pen.active) return;
+  if (page.strokes.length) { const s = engine.pop(); page.redo.push(s); store.run(o => o.delete(s.id)); }
+  else if (page.cleared) {
+    page.strokes = page.cleared; page.cleared = null; engine.load(page.strokes);
+    store.run(o => page.strokes.forEach(s => o.put(s)));
+  }
+  buttons();
+}
+function redo() {
+  const s = !pen.active && page.redo.pop();
+  if (s) { engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
+}
+$('undo').onclick = undo; $('redo').onclick = redo;
+$('clear').onclick = () => {
+  page.cleared = page.strokes; page.strokes = []; page.redo = [];
+  engine.load(page.strokes); store.run(o => o.clear()); buttons(); toast('New page. Undo brings the old one back.');
+};
+
+let hosted = null; // inside a claude.ai page, files are saved through the host
+if (window.claude && claude.use) claude.use('downloads').then(d => { hosted = d; }, () => {});
+$('save').onclick = () => {
+  engine.draw();
+  paper.toBlob(async blob => {
+    const now = new Date(), two = n => String(n).padStart(2, '0');
+    const filename = `pencil-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.png`;
+    try {
+      if (hosted) return void await hosted.save({ filename, data: blob });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { toast('The drawing was not saved.'); }
+  });
+};
+
+function sample() { // first visit: one stroke that goes from upright to laid down
+  const s = new Stroke(), w = Math.min(innerWidth * 0.62, 620), x0 = (innerWidth - w) / 2, y0 = innerHeight * 0.4;
+  for (let i = 0; i <= 400; i++) {
+    const u = i / 400;
+    s.add({ x: x0 + w * u, y: y0 + Math.sin(u * 34) * (18 + 46 * u), pressure: 0.42 + 0.12 * Math.sin(u * 34 + 1.2), tilt: 1.29 * Math.min(1, u * 1.12), az: 0.5 });
+  }
+  s.end(); return { id: 0, data: s.take() };
+}
+
+/* ---- practice mode ------------------------------------------------------------------------ */
+const Practice = (() => {
+  const KEY = 'perfect-pencil-practice', PASS = 75;
+  const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh() };
+  try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+  let target, result = null, since = 0, probe = null;
+
+  function box() {
+    const wide = innerWidth >= 760, top = document.querySelector('header').offsetHeight + 28;
+    const right = wide ? 344 : 28, bottom = wide ? 28 : 330;
+    return { x: 28, y: top, w: Math.max(120, innerWidth - 28 - right), h: Math.max(120, innerHeight - top - bottom) };
+  }
+  function next(same) {
+    if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box());
+    result = null; probe = null; engine.load([]); show(); overlay();
+  }
+
+  function show(extra) {
+    const s = save[save.kind];
+    for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
+    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints;
+    $('pips').innerHTML = [0, 1, 2].map(i => `<i class="${i < s.pips ? 'on' : ''}"></i>`).join('');
+    $('pips').title = `${PASS} or better three times moves you up`;
+    $('ready').hidden = !!result; $('result').hidden = !result;
+    $('how').textContent = Drills.DRILLS[save.kind].how;
+    $('best').textContent = s.best ? `Best ${s.best}. Passing streak ${s.streak}.` : `Score ${PASS} three times to reach the next level.`;
+    $('history').innerHTML = s.scores.slice(-20).map(v => `<i class="${v >= PASS ? 'good' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('');
+    if (!result) return;
+    $('letter').textContent = result.letter; $('score').textContent = `${result.score} / 100`;
+    $('letter').classList.remove('pop'); void $('letter').offsetWidth; $('letter').classList.add('pop');
+    $('notes').textContent = `${result.note} ${result.flowNote}`;
+    for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow]]) {
+      $('bar-' + id).style.width = v + '%'; $('num-' + id).textContent = Math.round(v);
+    }
+    $('probe').textContent = ''; graph();
+    if (extra) toast(extra);
+  }
+
+  function begin() { // a touch on a graded sheet turns the page
+    if (!result) return true;
+    if (performance.now() - since > 350) next();
+    return false;
+  }
+  function end(raw, data) {
+    const r = Grade.grade(raw, target);
+    if (r.reject) { engine.load([]); return toast(r.reject); }
+    engine.push({ data });
+    const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
+    s.scores = [...s.scores, r.score].slice(-60);
+    if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
+    s.streak = r.score >= PASS ? s.streak + 1 : 0;
+    s.pips = r.score >= PASS ? s.pips + 1 : r.score < 50 ? Math.max(0, s.pips - 1) : s.pips;
+    if (s.pips >= 3 && s.level < 10) { s.level++; s.pips = 0; extra = `Level ${s.level}`; }
+    s.pips = Math.min(3, s.pips);
+    keep(); show(extra); overlay();
+  }
+
+  function overlay() {
+    const d = devicePixelRatio || 1, g = marks.getContext('2d');
+    marks.width = innerWidth * d; marks.height = innerHeight * d; g.setTransform(d, 0, 0, d, 0, 0);
+    if (mode !== 'practice' || !target) return;
+    const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
+    g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
+    if (!save.hints || result) {
+      g.globalAlpha = 0.75; g.beginPath(); target.path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
+    }
+    if (save.hints || !target.closed) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
+    if (!result) return;
+    g.strokeStyle = RED; g.lineWidth = 1; g.globalAlpha = 0.6; g.beginPath(); // error hairs, up to four times life size
+    result.mine.forEach((q, i) => {
+      const h = result.hits[i];
+      const k = Math.max(1, Math.min(4, 48 / (h.d || 1))); // small misses are magnified, big ones speak for themselves
+      if (i % 2 === 0) { g.moveTo(h.x, h.y); g.lineTo(h.x + (q.x - h.x) * k, h.y + (q.y - h.y) * k); }
+    });
+    g.stroke(); g.globalAlpha = 1; g.lineWidth = 2;
+    const pos = result.motion.pos;
+    [...result.spikes].sort((a, b) => result.motion.jerk[b] - result.motion.jerk[a]).slice(0, 6).forEach(i => {
+      g.beginPath(); g.arc(pos[i].x, pos[i].y, 10, 0, 7); g.stroke();
+    });
+    if (probe !== null) dot(pos[probe], 6, RED);
+  }
+
+  function graph() {
+    const c = $('jerk'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
+    if (!w || !result) return;
+    c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+    const J = result.motion.jerk, n = J.length - 1, floor = h - 2;
+    const top = Math.min(result.clean * 25, Math.max(result.clean * 4, Math.max(...J) * 1.1));
+    const y = v => floor - Math.sqrt(Math.min(1, v / top)) * (h - 8), limit = y(result.clean); // root scale, or one spike hides the rest
+    const area = () => { g.beginPath(); g.moveTo(0, floor); J.forEach((v, i) => g.lineTo(i / n * w, y(v))); g.lineTo(w, floor); g.closePath(); };
+    area(); g.fillStyle = '#c9c7cd'; g.fill();
+    g.save(); g.beginPath(); g.rect(0, 0, w, limit); g.clip(); area(); g.fillStyle = RED; g.fill(); g.restore();
+    g.strokeStyle = GUIDE; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, limit); g.lineTo(w, limit); g.stroke(); g.setLineDash([]);
+    g.font = '500 13px Barlow, sans-serif'; g.fillStyle = '#17708f'; g.textAlign = 'right';
+    const label = 'clean stroke', tw = g.measureText(label).width;
+    g.save(); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(w - tw - 6, limit - 19, tw + 6, 16); g.restore(); g.fillText(label, w - 3, limit - 6);
+    if (probe !== null) { g.strokeStyle = LEAD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(probe / n * w, 0); g.lineTo(probe / n * w, floor); g.stroke(); }
+  }
+  const scrub = e => {
+    if (!result) return;
+    const r = $('jerk').getBoundingClientRect(), J = result.motion.jerk;
+    probe = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (J.length - 1));
+    $('probe').textContent = `${(J[probe] / result.clean).toFixed(1)}× clean`; graph(); overlay();
+  };
+  $('jerk').addEventListener('pointerdown', scrub); $('jerk').addEventListener('pointermove', scrub);
+  $('jerk').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
+
+  $('next').onclick = () => next(); $('retry').onclick = () => next(true);
+  $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
+  for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
+  return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; } };
+})();
+
+/* ---- modes, keys, frame loop ------------------------------------------------------------------ */
+function setMode(m) {
+  if (pen.active) return;
+  mode = document.body.dataset.mode = m;
+  $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
+  if (m === 'practice') Practice.next();
+  else { Practice.overlay(); engine.load(page.strokes); buttons(); }
+  pen.stale = true;
+}
+$('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () => setMode('practice');
+
+addEventListener('keydown', e => {
+  if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
+  if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); Practice.next(); }
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) Practice.next(true);
+  }
+});
+const unshift = () => { if (pen.shift) { pen.shift = false; pen.tilt = 35 * Math.PI / 180; pen.stale = true; } };
+addEventListener('keyup', e => { if (e.key === 'Shift') unshift(); });
+addEventListener('blur', unshift);
+
+addEventListener('resize', () => {
+  if (!engine) return;
+  engine.resize(); pen.stale = true;
+  if (mode === 'practice') { Practice.graded ? Practice.redraw() : Practice.next(); }
+});
+
+function frame() {
+  if (engine.dirty) engine.draw();
+  if (pen.stale) {
+    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure, pen.down);
+    const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
+    $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
+    $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px mark`;
+  }
+  requestAnimationFrame(frame);
+}
+
+try {
+  engine = new Engine(paper); buttons(); engine.load([sample()]); openStore(); frame();
+} catch (e) {
+  $('hello').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
+  console.error(e);
+}
+}
