@@ -449,12 +449,18 @@ const Practice = (() => {
     $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
 
-  const FLASH = 550; // ms the score stays by the pen before it fades
-  function flash(p, score) { // above the pen, clear of the hand, or below it near the top edge
-    const f = $('flash'), top = document.querySelector('header').offsetHeight + 8;
+  const FLASH = 550, AHEAD = 60; // ms the score stays before it fades, and px past the end of the stroke
+  function flash(raw, score) { // where the stroke was heading, since the eye is already going there
+    const f = $('flash'), n = raw.length - 1, p = raw[n], area = box();
     f.textContent = `${score}%`; f.className = 'on';
-    const w = f.offsetWidth, h = f.offsetHeight, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), y = p.y - h - 30;
-    f.style.transform = `translate(${x}px, ${y < top ? p.y + 30 : y}px)`;
+    let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
+    const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
+    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w * Math.abs(c) + h * Math.abs(s); return { x: p.x + r * c, y: p.y + r * s }; };
+    // turn aside as little as possible if the hand is in the way or the page ends there
+    const clear = a => { const q = spot(a); return Math.cos(a - hand) < 0.6 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
+    let a = going;
+    for (let d = 0; d <= 180; d += 10) { const side = [1, -1].map(k => going + k * d * Math.PI / 180).find(clear); if (side !== undefined) { a = side; break; } }
+    const q = spot(a); f.style.transform = `translate(${q.x - w}px, ${q.y - h}px)`;
     clearTimeout(flash.t); flash.t = setTimeout(unflash, FLASH);
   }
   const unflash = () => $('flash').classList.remove('on');
@@ -482,7 +488,7 @@ const Practice = (() => {
     if (was && !d.clear) extra = `Direction lost, average ${Math.round(mean(d))}`;
     else if (!was && d.clear && left) extra = `Direction cleared, ${left} to go`;
     else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
-    keep(); show(extra); overlay(); flash(b, r.score);
+    keep(); show(extra); overlay(); flash(raw, r.score);
   }
 
   function overlay() {
