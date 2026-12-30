@@ -94,7 +94,7 @@ function ink(pressure, tilt) {
 const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 
 class Stroke {
-  constructor(white) { this.white = white; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; }
+  constructor(white) { this.white = white; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; this.rested = 0; this.peak = null; }
 
   add(p) { // {x, y, pressure, tilt, az}
     const last = this.prev;
@@ -109,6 +109,8 @@ class Stroke {
     // from the stylus. Start the patch at the stylus tip and let it grow under the barrel.
     const off = Math.max(0, k.a - k.b);
     const q = { x: p.x, y: p.y, tx, ty, pr, a: k.a, b: k.b, ox: off * Math.cos(az), oy: off * Math.sin(az) };
+    if (!this.peak || q.pr >= this.peak.pr) this.peak = q;
+    this.rest(q);
     if (!last) { this.prev = this.mid = q; return; }
     const m = {};
     for (const f in q) m[f] = (last[f] + q[f]) / 2;
@@ -118,8 +120,19 @@ class Stroke {
 
   end() {
     if (!this.prev) return;
-    if (this.moved < 0.5) this.stamp(this.prev, 0, true); // a tap leaves a dot
-    else this.curve(this.mid, this.prev, this.prev);
+    if (this.moved >= 0.5) this.curve(this.mid, this.prev, this.prev);
+    // A tap or a tiny mark never slides a whole patch length: make up the difference.
+    const short = 1 - this.moved / (2 * this.peak.a);
+    if (short > 0) this.stamp(this.peak, 0.5 * short);
+  }
+
+  /* Setting the lead down marks the paper before it moves. Half a pass is what the start
+   * of a line would otherwise be missing, so long strokes get no blob. */
+  rest(q) {
+    if (this.moved > q.a) return;
+    const lead = push(q.pr);
+    if (lead <= this.rested) return;
+    this.stamp(q, 0.5 * (1 - this.rested / lead)); this.rested = lead;
   }
 
   curve(p0, p1, p2) { // quadratic from p0 to p2 with control p1
@@ -136,16 +149,16 @@ class Stroke {
       // half length of the patch in the direction of travel
       const ext = 1 / Math.hypot(Math.cos(dir) / q.a, Math.sin(dir) / q.b);
       const step = Math.min(4, Math.max(0.35, ext * 0.22));
-      this.stamp(q, ext, 0, step);
+      this.stamp(q, step / (2 * ext));
       at += step;
     }
     this.carry = at - len; this.moved += len;
   }
 
-  stamp(q, ext, fixed, step) {
+  stamp(q, passes) { // passes: share of the lead that one full slide would leave
     const spread = Math.pow(q.a * q.b, 0.2);              // same force, more area: lighter
     const force = push(q.pr) * (this.white ? LEAD.WHITE : 1);
-    const flow = 1 - Math.exp(-LEAD.DARK * force / spread * (fixed ? 1 : step / (2 * ext)));
+    const flow = 1 - Math.exp(-LEAD.DARK * force / spread * passes);
     const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
     this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), this.white ? -flow : flow, bite);
   }
