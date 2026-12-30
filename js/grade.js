@@ -24,8 +24,8 @@
 
 /* ---- how harsh? ---------------------------------------------------------- */
 const HARSH = {
-  TOL: 0.011,     // error, as a fraction of target size, that scores 37
-  TOL_MIN: 2.7,    // ...but never less than this many pixels
+  TOL: 0.014,     // error, as a fraction of target size, that scores 37
+  TOL_MIN: 3.5,    // ...but never less than this many pixels
   DIP: 0.2,       // speed loss that is forgiven
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
@@ -34,7 +34,7 @@ const HARSH = {
   WIDTH: 0.24,    // thickness error, as a share of (target + 8 px), that scores 37; higher = kinder
   GIVE: 1,        // px of thickness error that is free
   WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
-  WEIGHT: 0.7,    // accuracy's share of the total (geometric mean)
+  WEIGHT: 0.65,   // accuracy's share of the total (geometric mean)
 };
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
