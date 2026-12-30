@@ -300,7 +300,7 @@ class Engine {
 }
 
 /* ---- profile window ------------------------------------------------------ */
-function drawTip(canvas, tilt, pressure, down) {
+function drawTip(canvas, tilt, pressure) {
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
@@ -310,8 +310,7 @@ function drawTip(canvas, tilt, pressure, down) {
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#a9dcec'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#f7f6f3'; g.fillRect(0, floor, w, h);
-  const lift = down ? 0 : 5; // hovering shows a gap
-  const at = (r, z) => [ox + S * (r * c + z * s), floor - lift - S * (z * c - r * s - k.sink)];
+  const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
   const shape = (pts, fill) => {
     g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); g.closePath();
     g.fillStyle = fill; g.fill();

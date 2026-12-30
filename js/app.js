@@ -34,7 +34,7 @@ function openStore() {
 }
 
 /* ---- pen -------------------------------------------------------------------------- */
-const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, down: false, stale: true };
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true };
 
 function read(e) { // one pointer sample -> what the pencil needs
   const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -70,7 +70,7 @@ paper.addEventListener('pointerdown', e => {
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
   pen.active = { id: e.pointerId, stroke: new Stroke(), raw: [], data: [], run: 0, v: 0, last: null };
-  pen.down = true; feed(e);
+  feed(e);
 });
 
 function feed(e) {
@@ -91,7 +91,7 @@ paper.addEventListener('pointermove', e => {
 function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
-  a.stroke.end(); flush(a); pen.active = null; pen.down = false; pen.stale = true;
+  a.stroke.end(); flush(a); pen.active = null;
   const data = new Float32Array(a.data.reduce((n, d) => n + d.length, 0));
   a.data.reduce((n, d) => (data.set(d, n), n + d.length), 0);
   if (mode === 'practice') return Practice.end(a.raw, data);
@@ -320,7 +320,7 @@ addEventListener('resize', () => {
 function frame() {
   if (engine.dirty) engine.draw();
   if (pen.stale) {
-    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure, pen.down);
+    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure);
     const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
     $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
     $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px mark`;
