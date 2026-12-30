@@ -10,6 +10,11 @@
  *           Hands naturally slow down in bends (speed ~ curvature^-1/3), so a dip
  *           that the shape of the target explains is not counted.
  *           A small part is steadiness: how far the line wobbles, in pixels.
+ *
+ * SOFTNESS  Every mistake is weighed by how dark the mark was next to the darkest part
+ *           of the same stroke. Faint loops that search for the shape cost little; a
+ *           firm line in the wrong place costs in full. Drawing everything faintly
+ *           gains nothing, because only the difference counts.
  */
 (function (root) {
 'use strict';
@@ -21,6 +26,7 @@ const HARSH = {
   DIP: 0.2,       // speed loss that is forgiven
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
+  SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
@@ -36,7 +42,9 @@ function evenly(p, n) { // resample by arc length
     const want = L * k / (n - 1);
     while (i < p.length - 1 && run + dist(p[i], p[i - 1]) < want) { run += dist(p[i], p[i - 1]); i++; }
     const seg = dist(p[i], p[i - 1]) || 1, u = Math.min(1, (want - run) / seg);
-    out.push({ x: p[i - 1].x + (p[i].x - p[i - 1].x) * u, y: p[i - 1].y + (p[i].y - p[i - 1].y) * u });
+    const q = { x: p[i - 1].x + (p[i].x - p[i - 1].x) * u, y: p[i - 1].y + (p[i].y - p[i - 1].y) * u };
+    if (p[i].w !== undefined) q.w = p[i - 1].w + (p[i].w - p[i - 1].w) * u;
+    out.push(q);
   }
   return out;
 }
@@ -69,18 +77,19 @@ function motion(raw) { // raw: [{x, y, t in ms}]
   for (let i = i0; i <= i1; i++) if (!p.length || raw[i].t > p[p.length - 1].t) p.push(raw[i]);
   if (p.length < 6) return null;
   const T = (p[p.length - 1].t - p[0].t) / 1000, n = Math.max(40, Math.round(T * 250)), dt = T / n;
-  const xs = new Float64Array(n + 1), ys = new Float64Array(n + 1);
+  const xs = new Float64Array(n + 1), ys = new Float64Array(n + 1), ws = [];
   for (let k = 0, j = 1; k <= n; k++) {
     const t = p[0].t + k * dt * 1000;
     while (j < p.length - 1 && p[j].t < t) j++;
     const u = Math.min(1, Math.max(0, (t - p[j - 1].t) / (p[j].t - p[j - 1].t)));
     xs[k] = p[j - 1].x + (p[j].x - p[j - 1].x) * u; ys[k] = p[j - 1].y + (p[j].y - p[j - 1].y) * u;
+    ws[k] = p[j - 1].w + (p[j].w - p[j - 1].w) * u;
   }
   const gaps = p.slice(1).map((q, i) => (q.t - p[i].t) / 1000).sort((a, b) => a - b);
   const width = Math.min(T / 8, Math.max(0.03, gaps[gaps.length >> 1])) / dt;
   const X = blur(xs, width), Y = blur(ys, width), pos = [], speed = [];
   for (let i = 1; i < n; i++) {
-    pos.push({ x: X[i], y: Y[i] });
+    pos.push({ x: X[i], y: Y[i], w: ws[i] });
     speed.push(Math.hypot(X[i + 1] - X[i - 1], Y[i + 1] - Y[i - 1]) / (2 * dt));
   }
   return { T, pos, speed, top: Math.max(...speed) };
@@ -124,12 +133,15 @@ function hesitations(m, goal, closed) {
     }
   });
   if (cur) cur.to = loss.length - 1;
+  for (const d of found) d.w = m.pos[d.at].w;
   return { found, level: lv };
 }
 
 /* ---- marks ------------------------------------------------------------------- */
 function grade(raw, target) {
   const total = lengthOf(raw);
+  const inks = raw.map(q => (q.ink || 0) + 1e-4), darkest = [...inks].sort((a, b) => a - b)[Math.floor(inks.length * 0.95)];
+  raw = raw.map((q, i) => ({ ...q, w: Math.min(1, inks[i] / darkest) ** HARSH.SOFT }));
   if (raw.length < 8 || total < target.length * 0.35) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
   const m = motion(raw);
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
@@ -144,7 +156,8 @@ function grade(raw, target) {
   const goal = evenly(target.path, 240);
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
-  const error = Math.max(rms(hits.map(h => h.d)), rms(goal.map(q => nearest(q, mine).d)));
+  const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
+  const error = Math.max(weighed(hits.map(h => h.d)), rms(goal.map(q => nearest(q, mine).d)));
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
@@ -153,7 +166,7 @@ function grade(raw, target) {
   const near = own ? mine.map(q => nearest(q, ref)) : hits;
   const { found: dips, level: water } = hesitations(m, ref, target.closed);
   const cost = d => HARSH.STOP * (Math.max(0, d - HARSH.DIP) / (1 - HARSH.DIP)) ** 1.2;
-  const continuity = 100 * dips.reduce((k, d) => k * (1 - cost(d.loss)), 1);
+  const continuity = 100 * dips.reduce((k, d) => k * (1 - cost(d.loss) * d.w), 1);
 
   // wobble: the fast-changing part of the sideways error
   const side = mine.map((q, i) => {
@@ -161,7 +174,7 @@ function grade(raw, target) {
     return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
   const slow = blur(side, samples * 0.05 * Math.min(1, target.length / total));
-  const wobble = rms(side.map((e, i) => e - slow[i]));
+  const wobble = weighed(side.map((e, i) => e - slow[i]));
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
@@ -194,13 +207,31 @@ function lapsOf(p) {
   }
   const turns = Math.abs(swept[p.length - 1]), whole = Math.floor(turns + 0.02);
   const end = whole ? swept.findIndex(v => Math.abs(v) >= whole) : -1;
-  return { turns, whole: end > 0 ? p.slice(0, end + 1) : p };
+  return { turns, swept, whole: end > 0 ? p.slice(0, end + 1) : p };
 }
 
-/* The ellipse with the same area moments as a stroke. Loops are averaged, and a last
- * unfinished loop is left out, so it does not matter where the pencil comes up. */
+/* The loops that were meant: the darkest full lap and any equally dark ones beside it. */
+function meant(p) {
+  const { turns, swept } = lapsOf(p);
+  if (turns < 1.02 || p[0].w === undefined) return p;
+  const sum = [0]; p.forEach((q, i) => sum.push(sum[i] + q.w));
+  const ends = [], dark = [];
+  for (let i = 0, j = 0; i < p.length; i++) {
+    while (j < p.length && Math.abs(swept[j] - swept[i]) < 1) j++;
+    if (j === p.length) break;
+    ends.push(j); dark.push((sum[j + 1] - sum[i]) / (j + 1 - i));
+  }
+  if (!dark.length) return p;
+  const top = Math.max(...dark); let lo = dark.indexOf(top), hi = lo;
+  while (lo > 0 && dark[lo - 1] > top * 0.9) lo--;
+  while (hi < dark.length - 1 && dark[hi + 1] > top * 0.9) hi++;
+  return p.slice(lo, hi === dark.length - 1 ? p.length : ends[hi] + 1);
+}
+
+/* The ellipse with the same area moments as a stroke. The firm loops are averaged, and
+ * a last unfinished loop is left out, so it does not matter where the pencil comes up. */
 function ellipseOf(stroke) {
-  const p = lapsOf(stroke).whole;
+  const p = lapsOf(meant(stroke)).whole;
   let A = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
   const o = p[0];
   p.forEach((q, i) => {
@@ -237,7 +268,7 @@ function diagnose(target, mine, error) {
     const { turns } = lapsOf(mine);
     if (turns < 0.93) return `You only went ${Math.round(turns * 100)}% of the way around.`;
     if (target.axis && Math.abs(turn) > 45) return 'Too narrow. The given line has to stay the shorter axis.';
-    const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + nearest(q, own).d ** 2, 0) / mine.length);
+    const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + (nearest(q, own).d * q.w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
     faults.push([uneven, `Not a true ellipse: it is lopsided by about ${px(uneven)}.`]);
     faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
     faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
@@ -254,9 +285,10 @@ function diagnose(target, mine, error) {
   return faults.sort((p, q) => q[0] - p[0])[0][1];
 }
 
-function flowNote(dips, m, wobble, steady) {
+function flowNote(all, m, wobble, steady) {
+  const dips = all.filter(d => d.w > 0.3); // soft ones are hardly worth mentioning
   if (!dips.length) return steady < 75 ? `Unbroken, but it shakes by ${wobble.toFixed(1)} px.` : 'One continuous movement.';
-  const worst = dips.reduce((a, b) => b.loss > a.loss ? b : a);
+  const worst = dips.reduce((a, b) => b.loss * b.w > a.loss * a.w ? b : a);
   const where = Math.round(worst.at / m.speed.length * 100), lost = Math.round(worst.loss * 100);
   if (worst.loss > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '');
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;

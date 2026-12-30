@@ -2,7 +2,7 @@
 {
 'use strict';
 const $ = id => document.getElementById(id);
-const { Engine, Stroke, contact, drawTip } = Pencil;
+const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#c8232c', GUIDE = '#2f9fc4', LEAD = '#232226';
 let engine, mode = 'draw';
@@ -78,7 +78,7 @@ function feed(e) {
   for (const s of list.length ? list : [e]) {
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
-    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t }); a.last = p; note(p);
+    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: ink(p.pressure, p.tilt) }); a.last = p; note(p);
   }
   flush(a);
 }
@@ -229,15 +229,17 @@ const Practice = (() => {
     }
     if (!target.hidden && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
     if (!result) return;
-    g.strokeStyle = RED; g.lineWidth = 1; g.globalAlpha = 0.6; g.beginPath(); // error hairs, up to four times life size
+    g.strokeStyle = RED; g.lineWidth = 1; // error hairs, up to four times life size, fainter where the mark was softer
     result.mine.forEach((q, i) => {
       const h = result.hits[i];
       const k = Math.max(1, Math.min(4, 48 / (h.d || 1))); // small misses are magnified, big ones speak for themselves
-      if (i % 2 === 0) { g.moveTo(h.x, h.y); g.lineTo(h.x + (q.x - h.x) * k, h.y + (q.y - h.y) * k); }
+      if (i % 2) return;
+      g.globalAlpha = 0.6 * q.w; g.beginPath(); g.moveTo(h.x, h.y); g.lineTo(h.x + (q.x - h.x) * k, h.y + (q.y - h.y) * k); g.stroke();
     });
-    g.stroke(); g.globalAlpha = 1; g.lineWidth = 2;
+    g.lineWidth = 2;
     const pos = result.motion.pos;
-    for (const d of result.dips) { g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
+    for (const d of result.dips) { g.globalAlpha = d.w; g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
+    g.globalAlpha = 1;
     if (probe !== null) dot(pos[probe], 6, RED);
   }
 
@@ -266,7 +268,7 @@ const Practice = (() => {
       g.beginPath();
       for (let i = d.from; i <= d.to; i++) g.lineTo(x(i), y(result.water[i]));
       for (let i = d.to; i >= d.from; i--) g.lineTo(x(i), y(v[i]));
-      g.closePath(); g.fillStyle = RED; g.fill();
+      g.closePath(); g.globalAlpha = Math.max(0.15, d.w); g.fillStyle = RED; g.fill(); g.globalAlpha = 1;
     }
     g.beginPath(); v.forEach((s, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(s))); g.strokeStyle = LEAD; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
     if (probe !== null) { g.strokeStyle = LEAD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(probe / n * w, 0); g.lineTo(probe / n * w, floor); g.stroke(); }

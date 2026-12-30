@@ -16,6 +16,7 @@ Lines, ellipses, axes, curves, and cubes, ten levels each. In Axes you get only 
 
 - **Accuracy** is the RMS distance between stroke and target, measured both ways.
 - **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.
+- **Softness** matters: mistakes are weighed by how dark the mark was compared with the darkest part of the same stroke, so faint searching loops cost little and firm ones cost in full.
 - The total is a weighted geometric mean, so one good half cannot rescue the other.
 
 Keys: Space for the next target, R to retry, Ctrl/Cmd+Z to undo in Draw.

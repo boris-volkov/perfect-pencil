@@ -55,6 +55,13 @@ function contact(tilt, pressure) {
   return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, r1, r2, depth, sink: limit };
 }
 
+const push = pressure => Math.pow(Math.max(pressure, 0.01), 1.25) * 2.2;
+/* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
+function ink(pressure, tilt) {
+  const k = contact(tilt, pressure);
+  return 1 - Math.exp(-LEAD.DARK * push(pressure) / Math.pow(k.a * k.b, 0.2));
+}
+
 /* ---- turning pointer samples into stamps ------------------------------- */
 const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 
@@ -109,7 +116,7 @@ class Stroke {
 
   stamp(q, ext, fixed, step) {
     const spread = Math.pow(q.a * q.b, 0.2);              // same force, more area: lighter
-    const force = Math.pow(Math.max(q.pr, 0.01), 1.25) * 2.2;
+    const force = push(q.pr);
     const flow = fixed || 1 - Math.exp(-LEAD.DARK * force / spread * step / (2 * ext));
     const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
     this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), flow, bite);
@@ -335,6 +342,6 @@ function drawTip(canvas, tilt, pressure, down) {
   return k;
 }
 
-root.Pencil = { LEAD, contact, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, contact, ink, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);
