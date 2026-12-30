@@ -450,12 +450,15 @@ const Practice = (() => {
   }
 
   const FLASH = 550, AHEAD = 30, ASIDE = 36; // ms the score stays before it fades, px past the end of the stroke, px away from the leaning pencil
+  const CARRY = { REST: 0.7, SPEED: 0.6, MOST: 2.5 }; // those distances are multiplied by REST + SPEED * (px per ms at the end), up to MOST
   function flash(raw, score) { // where the stroke was heading, since the eye is already going there, but off the path the pencil follows through on
     const f = $('flash'), n = raw.length - 1, p = raw[n], area = box();
     f.textContent = score; f.className = 'on';
     let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
     const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
-    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w; return { x: p.x + r * c - ASIDE * Math.cos(hand), y: p.y + r * s - ASIDE * Math.sin(hand) }; };
+    let j = n; while (j > 0 && p.t - raw[j].t < 50) j--; // the last 50 ms
+    const speed = Math.hypot(p.x - raw[j].x, p.y - raw[j].y) / Math.max(1, p.t - raw[j].t), far = Math.min(CARRY.MOST, CARRY.REST + CARRY.SPEED * speed);
+    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = (AHEAD + w) * far, off = ASIDE * far; return { x: p.x + r * c - off * Math.cos(hand), y: p.y + r * s - off * Math.sin(hand) }; };
     // turn aside as little as possible if the hand is in the way or the page ends there
     const clear = a => { const q = spot(a), x = q.x - p.x, y = q.y - p.y; return Math.hypot(x, y) > w + 18 && Math.cos(Math.atan2(y, x) - hand) < 0.4 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
     let a = going;
