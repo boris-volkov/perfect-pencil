@@ -71,7 +71,7 @@ const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * 
  * even width given, it stays at that all the way: one tilt, held. */
 function ribbon(level, path, even) {
   const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
-  const w = Array.from({ length: knots }, (_, i) => even || (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it
+  const w = Array.from({ length: knots }, (_, i) => even ? even : (i + first) % 2 ? rand(0.75, 1) * (17 + 0.7 * level) : rand(4.7, 6.2) - 0.22 * level); // thin starts where a normal grip can reach it
   const width = path.map((_, i) => {
     const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
     return w[k] + (w[k + 1] - w[k]) * e;
