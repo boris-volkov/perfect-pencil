@@ -22,7 +22,7 @@ Firefox hides the first 10 px or so of every pen stroke ([bug 1716355](https://b
 
 ## Practice
 
-Lines, ellipses, circles, curves, weighted lines, weighted curves, and cubes, ten levels each. In the weighted drills you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). The first three levels ask for a single thickness, held all the way. In Circles you get the dot in the middle and a short arrow that lies on the circle; the rest is freehand. In Cubes you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Every stroke has one of eight directions, by the way it is drawn. A direction is clear while your last three tries there average 90, and it can be lost again. Ellipses go every way at once, so they are sorted by size, by shape (narrow to round) and by the way the short axis lies; each ellipse counts for one of each, and each needs at least two tries. Circles are sorted by size and by which way round you went, with three tries each. Holding them all at once moves you up. A curve goes several ways, so each stretch of it is marked for accuracy and thickness on its own and counts for the direction it went; a direction can be clear once those stretches add up to a whole curve. Flow is one movement, so every stretch shares it. The panel shows your average in each.
+Lines, ellipses, circles, curves, weighted lines, weighted curves, cube circles and cubes, ten levels each. In the weighted drills you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). The first three levels ask for a single thickness, held all the way. In Circles you get the dot in the middle and a short arrow that lies on the circle; the rest is freehand. In Cube circles you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Every stroke has one of eight directions, by the way it is drawn. A direction is clear while your last three tries there average 90, and it can be lost again. Ellipses go every way at once, so they are sorted by size, by shape (narrow to round) and by the way the short axis lies; each ellipse counts for one of each, and each needs at least two tries. Circles are sorted by size and by which way round you went, with three tries each. Holding them all at once moves you up. A curve goes several ways, so each stretch of it is marked for accuracy and thickness on its own and counts for the direction it went; a direction can be clear once those stretches add up to a whole curve. Flow is one movement, so every stretch shares it. The panel shows your average in each.
 
 - **Accuracy** is the RMS distance between the middle of the stroke and the target, measured both ways.
 - **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.
@@ -32,11 +32,17 @@ Lines, ellipses, circles, curves, weighted lines, weighted curves, and cubes, te
 
 The red number beside each score is how many of the 100 points it cost you, and the shaded stretch on the drawing is the part of the line that cost the most.
 
+### Cubes
+
+Part of a true cube is given and you draw the rest, with as many strokes as you like. Undo and the eraser work, and Done (or Enter) grades it. Levels 1 to 3 leave out a few edges between corners you can see, 4 to 6 hide a corner or two, 7 and 8 give one face and one edge going back, and 9 and 10 only the three edges at the nearest corner. The camera points at the middle of the page, so there is only one right answer.
+
+Each stroke is matched to the edge it fits, and each edge is graded like a line. Darkness is read from the page, so erased lines are gone and faint construction lines cost next to nothing. The note names the corner that is furthest off, or says when edges spread apart where perspective should close them in. See `js/sketch.js`; `CUBES` at the top sets how strict it is.
+
 After a grade, just draw to try the same target again, or press Next for a new one.
 
 If a mark goes missing, press Pen log (or D) to see every event the browser sent, and copy it into a bug report.
 
-Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to undo in Draw.
+Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to undo in Draw and Cubes, Enter for Done.
 
 ## Tuning
 

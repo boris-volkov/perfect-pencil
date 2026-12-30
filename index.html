@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Perfect Pencil</title>
-<meta name="claude:search" content="A drawing app with a tilt-sensitive pencil in black, white, red, yellow or blue and an eraser to match, whose marks come from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses, freehand circles, curves, ribbons of changing thickness and circles on the faces of cubes on accuracy and on flow, with a graph of pen speed that marks hesitations. Warm grey toned paper, a slate bar, dark blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
+<meta name="claude:search" content="A drawing app with a tilt-sensitive pencil in black, white, red, yellow or blue and an eraser to match, whose marks come from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses, freehand circles, curves, ribbons of changing thickness and circles on the faces of cubes, and unfinished cubes to complete in perspective, on accuracy and on flow, with a graph of pen speed that marks hesitations. Warm grey toned paper, a slate bar, dark blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&family=Covered+By+Your+Grace&display=swap">
@@ -34,7 +34,8 @@
     <button data-kind="curve">Curves</button>
     <button data-kind="weight">Weighted lines</button>
     <button data-kind="weightcurve">Weighted curves</button>
-    <button data-kind="cube">Cubes</button>
+    <button data-kind="cube">Cube circles</button>
+    <button data-kind="box">Cubes</button>
   </div>
 </header>
 
@@ -51,7 +52,9 @@
     <strong id="level"></strong><span id="pips" title="Directions cleared at this level"></span>
     <label><input type="checkbox" id="hints"> Hints only</label>
   </div>
-  <div id="ready"><p id="how"></p><p id="best"></p></div>
+  <div id="ready"><p id="how"></p><p id="best"></p>
+    <div id="sheet" hidden><button id="sheet-undo">Undo</button><button id="sheet-redo">Redo</button><button id="sheet-rub" aria-pressed="false">Eraser</button><button id="done">Done</button></div>
+  </div>
   <div id="result" hidden>
     <div class="mark"><output id="score"></output><p id="notes"></p></div>
     <dl>
@@ -90,6 +93,7 @@
 
 <script src="js/pencil.js"></script>
 <script src="js/grade.js"></script>
+<script src="js/sketch.js"></script>
 <script src="js/drills.js"></script>
 <script src="js/app.js"></script>
 </body>

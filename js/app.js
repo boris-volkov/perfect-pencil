@@ -9,7 +9,7 @@ let engine, mode = 'draw', chosen = 0;
 const { ERASER } = Pencil, RACK = [0, 4, 1, 2, 3, ERASER]; // the order the pencils are shown in
 try { chosen = Number(localStorage.getItem('perfect-pencil-lead') ?? (localStorage.getItem('perfect-pencil-white') === '1' ? 4 : 0)); } catch (e) {}
 if (!Pencil.PENCILS[chosen]) chosen = 0;
-const inHand = () => mode === 'draw' ? (pen.flip ? ERASER : chosen) : 0; // practice is graded in black
+const inHand = () => mode === 'draw' ? (pen.flip ? ERASER : chosen) : Practice.sheet && (pen.flip || Practice.rubbing) ? ERASER : 0; // practice is graded in black
 document.documentElement.style.setProperty('--paper', `rgb(${Pencil.PAPER})`);
 
 const toast = text => {
@@ -119,7 +119,7 @@ function start(e) {
     log.say('touch taken as pen');
   }
   flip(e.pointerType === 'pen' && !!(e.buttons & 32));
-  if (pen.flip && mode === 'practice') return toast('That is the eraser end. Turn the pen over.');
+  if (pen.flip && mode === 'practice' && !Practice.sheet) return toast('That is the eraser end. Turn the pen over.');
   e.preventDefault();
   if (document.activeElement) document.activeElement.blur();
   window.focus(); // beside a chat the keyboard is elsewhere, and the shortcuts would go there
@@ -302,7 +302,7 @@ function finish(e) {
   if (a.points.length > 5) pen.firm = a.points.map(p => p.pressure).sort((p, q) => p - q)[a.points.length >> 1];
   log.say(`stroke: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure`);
   const data = join(a.data);
-  if (mode === 'practice') return Practice.end(a.raw, data);
+  if (mode === 'practice') return Practice.end(a.raw, data, a.stroke.pencil);
   const s = { id: ++page.seq, data };
   engine.push(s); page.redo = []; page.cleared = null;
   store.run(o => o.put(s)); buttons();
@@ -312,6 +312,19 @@ paper.addEventListener('pointercancel', finish);
 for (const type of ['touchstart', 'touchmove']) paper.addEventListener(type, e => e.preventDefault(), { passive: false });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('gesturestart', e => e.preventDefault());
+
+/* How dark the page is at a point, 0 for bare paper to 1 for black, read from what is on screen. */
+function tones() {
+  engine.draw();
+  const w = innerWidth, h = innerHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(paper, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, bare = Pencil.PAPER.reduce((a, b) => a + b);
+  return (x, y) => { // the darkest of the nine pixels around it, since a fine line can fall between them
+    let low = bare; x = Math.round(x - 0.5); y = Math.round(y - 0.5);
+    for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) { const k = (j * w + i) * 4; low = Math.min(low, px[k] + px[k + 1] + px[k + 2]); }
+    return Math.max(0, 1 - low / bare);
+  };
+}
 
 /* ---- draw mode ------------------------------------------------------------------------- */
 function buttons() {
@@ -379,7 +392,7 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), box: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
@@ -426,8 +439,10 @@ const Practice = (() => {
     let r = Math.random() * odds.reduce((a, b) => a + b, 0);
     return from[odds.findIndex(o => (r -= o) <= 0)] ?? from[0];
   }
+  let redos = [], rubbing = false; // for the games of many strokes
   function next(same) {
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box(), choose());
+    redos = []; rubbing = false; pen.stale = true;
     unflash(); result = null; probe = null; engine.load([]); show(); overlay();
   }
 
@@ -438,7 +453,7 @@ const Practice = (() => {
     const cleared = s.dirs.filter(d => d.clear).length;
     $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
-    $('how').textContent = Drills.DRILLS[save.kind].how;
+    $('how').textContent = target.how || Drills.DRILLS[save.kind].how; tools();
     $('best').textContent = `Average ${PASS} in every ${sorts() ? sorts().each : 'direction'}${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
     document.querySelector('.ways').classList.toggle('table', !!sorts());
     sorts() ? table(s) : rose(s);
@@ -446,6 +461,7 @@ const Practice = (() => {
     if (!result) return;
     $('score').textContent = `${result.score}%`;
     $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop');
+    document.querySelector('.graph').hidden = !!result.sheet;
     $('notes').textContent = `${result.note} ${result.flowNote}`;
     for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
     $('graph-title').textContent = result.width ? 'Thickness along the line' : 'Speed through the stroke';
@@ -462,11 +478,15 @@ const Practice = (() => {
    * red is clear at this level, and the framed ones are what this target is. */
   function table(s) {
     const { rows, groups, names } = sorts(), circle = save.kind === 'circle', X = [[88, 48], [88, 48], [80, 39]], icon = i => circle ? [[3.5, 3.5], [6, 6], [9, 9]][i] || [8, 8] : i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
+    const small = i => { // a little cube, seen the way that group is
+      const v = Sketch.look({ yaw: [0.79, 0.79, 0.45, 0.79, 1.12][i], pitch: i === 1 ? -0.55 : 0.55, roll: 0, D: 40, F: 265, at: { x: 0, y: 0 } }), on = e => v.faces.some(f => (e.a >> f.k & 1) === f.side && (e.b >> f.k & 1) === f.side);
+      return `<path d="${Sketch.EDGES.filter(on).map(e => 'M' + [e.a, e.b].map(c => `${v.corners[c].x.toFixed(1)} ${v.corners[c].y.toFixed(1)}`).join('L')).join('')}" class="shape"/>`;
+    };
     const cell = (i, row, col) => {
       const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`
+        + (save.kind === 'box' ? small(i) : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -490,7 +510,6 @@ const Practice = (() => {
   const CARRY = { REST: 0.7, SPEED: 0.6, MOST: 2.5 }; // those distances are multiplied by REST + SPEED * (px per ms at the end), up to MOST
   function flash(raw, score) { // where the stroke was heading, since the eye is already going there, but off the path the pencil follows through on
     const f = $('flash'), n = raw.length - 1, p = raw[n], area = box();
-    f.textContent = score; f.className = 'on';
     let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
     const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
     let j = n; while (j > 0 && p.t - raw[j].t < 50) j--; // the last 50 ms
@@ -500,38 +519,66 @@ const Practice = (() => {
     const clear = a => { const q = spot(a), x = q.x - p.x, y = q.y - p.y; return Math.hypot(x, y) > w + 18 && Math.cos(Math.atan2(y, x) - hand) < 0.4 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
     let a = going;
     for (let d = 0; d <= 180; d += 10) { const side = [1, -1].map(k => going + k * d * Math.PI / 180).find(clear); if (side !== undefined) { a = side; break; } }
-    const q = spot(a); result.circle = { ...q, r: w }; f.style.transform = `translate(${q.x - w}px, ${q.y - h}px)`;
-    clearTimeout(flash.t); flash.t = setTimeout(unflash, FLASH);
+    flashAt(spot(a), score, FLASH);
+  }
+  function flashAt(q, score, ms) {
+    const f = $('flash'), r = f.offsetWidth / 2; f.textContent = score; f.className = 'on'; result.circle = { ...q, r };
+    f.style.transform = `translate(${q.x - r}px, ${q.y - r}px)`; clearTimeout(flash.t); flash.t = setTimeout(unflash, ms);
   }
   const unflash = () => $('flash').classList.remove('on');
 
   function begin() { // drawing on a graded sheet is another go at the same target
     if (!result) return true;
     if (performance.now() - since < 150) return false; // the pen bouncing as it lifts
-    unflash(); result = null; probe = null; engine.load([]); overlay(); // the last marks stay in the panel to compare
+    unflash(); result = null; probe = null; engine.load([]); redos = []; if (target.sheet) show(); overlay(); // the last marks stay in the panel to compare
     return true;
   }
-  function end(raw, data) {
+  /* Games of many strokes. Each is kept with its samples, so it can be undone, and Done grades them all. */
+  function tools() {
+    $('sheet').hidden = !target.sheet;
+    $('sheet-undo').disabled = !engine.strokes.length; $('sheet-redo').disabled = !redos.length; $('done').disabled = !engine.strokes.length;
+    $('sheet-rub').setAttribute('aria-pressed', rubbing);
+  }
+  const drawing = () => target && target.sheet && !result && !pen.active;
+  function undo() { if (drawing() && engine.strokes.length) { redos.push(engine.pop()); tools(); } }
+  function redo() { if (drawing() && redos.length) { const s = redos.pop(); engine.stamps(s.data); engine.push(s); tools(); } }
+  function rub() { if (drawing()) { rubbing = !rubbing; pen.stale = true; tools(); } }
+  function done() {
+    if (!drawing()) return;
+    const r = Sketch.grade(engine.strokes.filter(s => !s.rub).map(s => s.raw), target, save[save.kind].level, tones());
+    if (r.reject) return toast(r.reject);
+    const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
+    rubbing = false; pen.stale = true; show(extra);
+    const xs = target.corners.map(p => p.x), ys = target.corners.map(p => p.y);
+    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
+  }
+  function end(raw, data, tool) {
+    if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER }); redos = []; return tools(); }
     const r = Grade.grade(raw, target);
     if (r.reject) { engine.load([]); return toast(r.reject); }
     engine.push({ data });
     if (raw[0].lx) Drills.lean = Math.atan2(raw[raw.length >> 1].ly, raw[raw.length >> 1].lx);
+    // strokes count for the direction they were really drawn in, ellipses for what they are
+    const a = raw[0], b = raw[raw.length - 1], extra = tally(r, s => {
+      if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
+      else if (target.closed) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
+      else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
+    });
+    show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
+  }
+  function tally(r, give) { // keep the score, and say what it won or lost
     const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
     s.scores = [...s.scores, r.score].slice(-60);
     if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
-    // strokes count for the direction they were really drawn in, ellipses for what they are
-    const a = raw[0], b = raw[raw.length - 1], was = s.dirs.map(d => d.clear);
-    if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-    else if (target.closed) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
-    else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
+    const was = s.dirs.map(d => d.clear); give(s);
     const left = s.dirs.filter(q => !q.clear).length, lost = s.dirs.filter((d, i) => was[i] && !d.clear), won = s.dirs.filter((d, i) => !was[i] && d.clear).length;
     const names = test => s.dirs.map((d, i) => test(d, i) ? sorts().names[i] : '').filter(Boolean).join(', ');
-    if (target.closed && lost.length) extra = `Lost: ${names((d, i) => was[i] && !d.clear)}`;
-    else if (target.closed && won && left) extra = `Cleared: ${names((d, i) => !was[i] && d.clear)}. ${left} to go`;
+    if (sorts() && lost.length) extra = `Lost: ${names((d, i) => was[i] && !d.clear)}`;
+    else if (sorts() && won && left) extra = `Cleared: ${names((d, i) => !was[i] && d.clear)}. ${left} to go`;
     else if (lost.length) extra = lost.length > 1 ? `${lost.length} directions lost` : `Direction lost, average ${Math.round(mean(lost[0]))}`;
     else if (won && left) extra = `${won > 1 ? won + ' directions' : 'Direction'} cleared, ${left} to go`;
     else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
-    keep(); show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
+    keep(); return extra;
   }
 
   function overlay() {
@@ -540,6 +587,7 @@ const Practice = (() => {
     if (mode !== 'practice' || !target) return;
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
+    if (target.sheet) return drawEdges(g);
     if (target.faces) drawCube(g);
     if (result) costliest(g);
     if (target.circle) { // the dot, and a bit of arc for the size and the way to go
@@ -571,6 +619,24 @@ const Practice = (() => {
     for (const d of result.dips) { g.globalAlpha = d.w; g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
     g.globalAlpha = 1;
     if (probe !== null) dot((result.width ? result.width.at : pos)[probe], 6, RED);
+  }
+
+  function drawEdges(g) { // the edges given, and once graded the true ones, how far off yours were, and which cost the most
+    const line = i => { const e = Sketch.EDGES[i], a = target.corners[e.a], b = target.corners[e.b]; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
+    g.lineWidth = 2; g.lineJoin = 'round'; target.given.forEach(line);
+    if (!result) return;
+    const w = result.worst;
+    if (w.points >= 2) { g.save(); g.strokeStyle = RED; g.globalAlpha = 0.22; g.lineWidth = 34; line(w.i); g.restore(); }
+    g.save(); g.lineWidth = 1.5; g.globalAlpha = 0.8; target.missing.forEach(line); g.globalAlpha = 0.45; g.lineWidth = 1; g.setLineDash([4, 5]); target.back.forEach(line); g.restore();
+    g.strokeStyle = RED; g.lineWidth = 1;
+    result.hairs.forEach((q, i) => { if (i % 2) return; g.globalAlpha = 0.6 * q.w; g.beginPath(); g.moveTo(q.hx, q.hy); g.lineTo(q.x, q.y); g.stroke(); });
+    g.globalAlpha = 1;
+    if (w.points < 2) return;
+    const [a, b] = w.P, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d = Math.hypot(b.x - a.x, b.y - a.y) || 1, c = result.circle || m, area = box(), text = `\u2212${Math.round(w.points)} accuracy`;
+    let nx = -(b.y - a.y) / d, ny = (b.x - a.x) / d; if (nx * (m.x - c.x) + ny * (m.y - c.y) < 0) { nx = -nx; ny = -ny; }
+    g.font = '30px "Covered By Your Grace", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = RED;
+    const half = g.measureText(text).width / 2, r = 34 + half * Math.abs(nx);
+    g.fillText(text, Math.max(area.x + half, Math.min(area.x + area.w - half, m.x + nx * r)), Math.max(area.y, Math.min(area.y + area.h, m.y + ny * r)));
   }
 
   function drawCube(g) {
@@ -627,7 +693,7 @@ const Practice = (() => {
 
   function graph() {
     const c = $('speed'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
-    if (!w || !result) return;
+    if (!w || !result || result.sheet) return;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
     if (result.width) return widthGraph(g, w, h);
     const v = result.motion.speed, n = v.length - 1, floor = h - 2;
@@ -644,7 +710,7 @@ const Practice = (() => {
     if (probe !== null) { g.strokeStyle = LEAD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(probe / n * w, 0); g.lineTo(probe / n * w, floor); g.stroke(); }
   }
   const scrub = e => {
-    if (!result) return;
+    if (!result || result.sheet) return;
     const r = $('speed').getBoundingClientRect(), v = result.width ? result.width.got : result.motion.speed;
     probe = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (v.length - 1));
     $('probe').textContent = result.width ? `${v[probe].toFixed(1)} px, target ${result.width.want[probe].toFixed(1)}` : `${Math.round(v[probe] / result.motion.top * 100)}% of top speed`; graph(); overlay();
@@ -653,12 +719,14 @@ const Practice = (() => {
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
 
   $('next').onclick = () => next();
+  $('sheet-undo').onclick = undo; $('sheet-redo').onclick = redo; $('sheet-rub').onclick = rub; $('done').onclick = done;
   $('open-log').onclick = () => log.toggle();
   $('close-log').onclick = () => { $('log').hidden = true; };
   $('copy-log').onclick = async () => { try { await navigator.clipboard.writeText($('events').value); toast('Copied.'); } catch (e) { $('events').select(); toast('Selected. Press Ctrl or Cmd + C.'); } };
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
   for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
-  return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; } };
+  return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; },
+    undo, redo, rub, done, get sheet() { return !!(target && target.sheet); }, get rubbing() { return rubbing; }, get busy() { return drawing() && engine.strokes.length > 0; } };
 })();
 
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */
@@ -685,7 +753,12 @@ addEventListener('keydown', e => {
     else if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
     else if (RACK[e.key - 1] !== undefined) pick(RACK[e.key - 1]);
   }
-  if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
+  if (mode === 'practice' && Practice.sheet && !Practice.graded) {
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); e.shiftKey ? Practice.redo() : Practice.undo(); }
+    else if (key === 'e' && !e.ctrlKey && !e.metaKey && !e.altKey) Practice.rub();
+    else if (key === 'enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); Practice.done(); }
+  } else if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); Practice.next(); }
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) Practice.next(true);
   }
@@ -697,7 +770,7 @@ addEventListener('blur', unshift);
 addEventListener('resize', () => {
   if (!engine) return;
   bar(); engine.resize(); pen.stale = true;
-  if (mode === 'practice') { Practice.graded ? Practice.redraw() : Practice.next(); }
+  if (mode === 'practice') { Practice.graded || Practice.busy ? Practice.redraw() : Practice.next(); }
 });
 
 /* The pencil window is a gauge, not a mirror: it ignores sensor jitter and eases between

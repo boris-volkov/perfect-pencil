@@ -27,6 +27,8 @@ const SORTS = {
     names: ['small', 'medium size', 'large', 'clockwise', 'counterclockwise'] },
 };
 SORTS.cube = SORTS.ellipse;
+SORTS.box = { rows: ['Seen from', 'Wider side'], groups: [[0, 1], [2, 3, 4]], tries: 2, each: 'view',
+  names: ['seen from above', 'seen from below', 'left side wider', 'even sides', 'right side wider'] };
 const SPLIT = { span: [0.14, 0.245], round: [0.545, 0.75] };
 const span = (size, l) => rand(...[[0.115 - 0.005 * l, 0.13], [0.15, 0.235], [0.26, 0.28 + 0.01 * l]][size]);
 const round = (shape, l) => rand(...[[0.44 - 0.028 * l, 0.53 - 0.026 * l], [0.565, 0.73], [0.77, 0.9 + 0.004 * l]][shape]);
@@ -171,7 +173,7 @@ const DRILLS = {
     },
   },
   cube: {
-    name: 'Cubes', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
+    name: 'Cube circles', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
     make(level, box, want) {
       const c = cube(level, want), page = Math.min(box.w, box.h);
       const all = [...c.faces.flat(), ...c.touch, ...c.circle];
@@ -181,6 +183,15 @@ const DRILLS = {
       const { path } = place(all.map(p => ({ x: p.x * s, y: p.y * s })), box), nf = c.faces.length * 4;
       return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 1.7, hints: [],
         faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
+    },
+  },
+  box: { // graded when you press Done, see sketch.js
+    name: 'Cubes', how: '',
+    make(level, box, want) {
+      const c = Sketch.cube(level, want, box);
+      const how = level < 4 ? `Draw the ${c.missing.length} missing edges of this cube.` : level === 4 || level === 5 ? 'A corner of this cube is missing. Find it and draw its edges.'
+        : level === 6 ? 'Two corners of this cube are missing. Find them and draw their edges.' : level < 9 ? 'One face and one edge going back. Draw the rest of the cube.' : 'The three edges at the nearest corner. Draw the rest of the cube.';
+      return { ...c, sheet: true, hidden: true, path: c.corners, bins: want.slice(), how: how + ' Light construction lines are fine.', hints: [] };
     },
   },
 };
