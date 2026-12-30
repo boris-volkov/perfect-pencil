@@ -355,47 +355,24 @@ class Engine {
 }
 
 /* ---- profile window ------------------------------------------------------ */
-function drawTip(canvas, tilt, pressure, white) {
-  const [body, shine] = white ? ['#e9e5dc', '#ffffff'] : ['#2b2a2e', '#56555c'];
+function drawTip(canvas, tilt, pressure, white) { // drawn at actual size when the canvas is 250 px wide
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
-  if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT);
-  const k = contact(th, pressure), s = Math.sin(th), c = Math.cos(th);
-  const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT), s = Math.sin(th), c = Math.cos(th);
+  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3, lead = white ? '#f2eee5' : '#2b2a2e';
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#97a1ac'; g.fillRect(0, 0, w, h);
   g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
   const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
-  const on = t => [radius(t), height(t)];
-  const shape = (pts, fill) => {
-    g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); g.closePath();
-    g.fillStyle = fill; g.fill();
-  };
-  const R = LEAD.RMAX, zR = height(TMAX), slope = TMAX;
-  const R2 = R + 26, z2 = zR + 26 * slope;
-  shape([[-R2, z2], [R2, z2], [R2, z2 + 400], [-R2, z2 + 400]], '#c8232c');
-  shape([[R2 * 0.35, z2], [R2, z2], [R2, z2 + 400], [R2 * 0.35, z2 + 400]], '#8f141c');
-  shape([[-R, zR], [R, zR], [R2, z2], [-R2, z2]], '#e3b98a');
-  shape([[R * 0.35, zR], [R, zR], [R2, z2], [R2 * 0.35, z2]], '#c3925f');
-  const side = (a, b) => Array.from({ length: 49 }, (_, i) => on(TMAX * (a + (b - a) * i / 48)));
-  shape(side(-1, 1), body);
-  shape([...side(-0.88, -0.1), [-R * 0.35, zR]], shine);
-  // the part of the curve that is touching
-  g.beginPath();
-  for (let i = 0; i <= 24; i++) g[i ? 'lineTo' : 'moveTo'](...at(...on(k.t1 + (k.t2 - k.t1) * i / 24)));
-  g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
-  // the same patch from above, directly below
-  const cx = ox + S * k.c, cy = floor + (h - floor) / 2;
-  g.fillStyle = body;
-  g.beginPath(); g.ellipse(cx, cy, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(160,15,25,.7)'; g.lineWidth = 1; g.setLineDash([3, 3]);
-  g.beginPath();
-  for (const e of [-1, 1]) { g.moveTo(cx + e * k.a * S, floor + 1); g.lineTo(cx + e * k.a * S, cy); }
-  g.stroke(); g.setLineDash([]);
-  if (Math.abs(S - 1) < 0.05) { // the pencil and its mark are drawn as big as on the page
-    g.fillStyle = '#232226'; g.font = '500 13px Barlow, system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('actual size', w - 10, h - 4);
-  }
+  const trace = pts => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); };
+  const side = (a, b) => Array.from({ length: 49 }, (_, i) => { const t = a + (b - a) * i / 48; return [radius(t), height(t)]; });
+  const R = LEAD.RMAX, top = height(TMAX);
+  trace([[-R, top], [R, top], [R + 90, top + 90 * TMAX], [-R - 90, top + 90 * TMAX]]); g.fillStyle = '#cda777'; g.fill(); // wood
+  trace(side(-TMAX, TMAX)); g.fillStyle = lead; g.fill();
+  trace([[0, 0], [0, top + 300]]); g.strokeStyle = white ? '#8d8778' : '#8b8a92'; g.lineWidth = 1.5; g.stroke(); // its angle
+  trace(side(k.t1, k.t2)); g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(); // touching
+  g.beginPath(); g.ellipse(ox + S * k.c, (floor + h) / 2 + 1, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fillStyle = lead; g.fill(); // the mark it makes
   return k;
 }
 
