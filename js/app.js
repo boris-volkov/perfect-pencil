@@ -72,10 +72,25 @@ paper.addEventListener('pointerdown', e => {
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
-  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0 };
+  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
   if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
 });
+
+/* Lifting. The same thing backwards: as the pen leaves the surface its pressure collapses, and
+ * every line used to fade out. If it fell from firm to nothing this quickly it was only a lift,
+ * so redraw the end at the pressure it had before. A slower release is a taper you meant. */
+const LIFT = 45; // ms
+function level(a) {
+  const all = a.points, last = all[all.length - 1];
+  if (all.length < 3) return;
+  const near = all.filter(p => last.t - p.t < 100), firm = Math.max(...near.map(p => p.pressure));
+  let i = all.length - 1; while (i > 0 && all[i].pressure < firm * 0.85) i--;
+  if (last.pressure > firm * 0.6 || last.t - all[i].t > LIFT) return;
+  for (let k = i + 1; k < all.length; k++) { all[k] = { ...all[k], pressure: all[i].pressure }; a.raw[k] = record(all[k], a.type); }
+  engine.restore(); a.data = []; a.stroke = new Stroke(isWhite());
+  all.forEach(p => a.stroke.add(p));
+}
 
 /* What the grader gets for each sample: where the stylus was, and the mark it made. */
 function record(p, type) {
@@ -89,7 +104,7 @@ function feed(e) {
     if (a.last && s.timeStamp < a.last.t) continue; // already drawn from an early channel, see below
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
-    if (a.landing) a.landing.all.push(p); else a.stroke.add(p);
+    if (a.landing) a.landing.all.push(p); else { a.stroke.add(p); a.points.push(p); }
     a.raw.push(record(p, a.type)); a.last = p; note(p);
     if (a.landing && landed(a)) land(a);
   }
@@ -112,7 +127,7 @@ function landed(a) {
 function land(a, more) {
   const { all } = a.landing, top = Math.max(...all.map(p => p.pressure));
   engine.restore(); a.data = []; a.stroke = new Stroke(isWhite());
-  for (const p of all) a.stroke.add({ ...p, pressure: top });
+  a.points = all.map(p => ({ ...p, pressure: top })); a.points.forEach(p => a.stroke.add(p));
   all.forEach((p, i) => { a.raw[i] = record({ ...p, pressure: top }, a.type); });
   flush(a);
   if (!more) a.landing = null;
@@ -161,6 +176,7 @@ function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
   if (a.landing) land(a);
+  if (a.type === 'pen') level(a);
   if (e.type === 'pointerup') reach(a, e);
   a.stroke.end(); flush(a); pen.active = null;
   const data = join(a.data);
