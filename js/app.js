@@ -158,7 +158,7 @@ function sample() { // first visit: one stroke that goes from upright to laid do
 const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 75;
   const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
@@ -176,7 +176,7 @@ const Practice = (() => {
   function show(extra) {
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
-    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints;
+    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = save.kind === 'cube';
     $('pips').innerHTML = [0, 1, 2].map(i => `<i class="${i < s.pips ? 'on' : ''}"></i>`).join('');
     $('pips').title = `${PASS} or better three times moves you up`;
     $('ready').hidden = !!result; $('result').hidden = !result;
@@ -219,10 +219,11 @@ const Practice = (() => {
     if (mode !== 'practice' || !target) return;
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
-    if (!save.hints || result) {
+    if (target.faces) drawCube(g);
+    if (target.hidden ? result : !save.hints || result) {
       g.globalAlpha = 0.75; g.beginPath(); target.path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
     }
-    if (save.hints || !target.closed) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
+    if (!target.hidden && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
     if (!result) return;
     g.strokeStyle = RED; g.lineWidth = 1; g.globalAlpha = 0.6; g.beginPath(); // error hairs, up to four times life size
     result.mine.forEach((q, i) => {
@@ -234,6 +235,19 @@ const Practice = (() => {
     const pos = result.motion.pos;
     for (const d of result.dips) { g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
     if (probe !== null) dot(pos[probe], 6, RED);
+  }
+
+  function drawCube(g) {
+    const poly = f => { g.beginPath(); f.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.closePath(); };
+    const [face] = target.faces;
+    poly(face); g.fillStyle = 'rgba(169,220,236,.45)'; g.fill();
+    g.lineJoin = 'round'; for (const f of target.faces) { poly(f); g.stroke(); }
+    if (!result) return; // the construction: diagonals find the centre, the circle touches each edge's true middle
+    g.save(); g.lineWidth = 1; g.globalAlpha = 0.6; g.setLineDash([4, 4]); g.beginPath();
+    const t = target.touch;
+    for (const [a, b] of [[face[0], face[2]], [face[1], face[3]], [t[0], t[2]], [t[1], t[3]]]) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
+    g.stroke(); g.restore(); g.fillStyle = GUIDE;
+    for (const p of t) { g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); }
   }
 
   function graph() {

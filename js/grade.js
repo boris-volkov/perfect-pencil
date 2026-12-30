@@ -137,7 +137,7 @@ function grade(raw, target) {
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   const error = Math.max(rms(hits.map(h => h.d)), rms(goal.map(q => nearest(q, mine).d)));
-  const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size);
+  const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
   const { found: dips, level: water } = hesitations(m, goal, target.closed);
@@ -159,6 +159,22 @@ function grade(raw, target) {
     note: diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
+/* The ellipse with the same area moments as a closed stroke, however many laps. */
+function ellipseOf(p) {
+  let A = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+  const o = p[0];
+  p.forEach((q, i) => {
+    const n = p[(i + 1) % p.length], ax = q.x - o.x, ay = q.y - o.y, bx = n.x - o.x, by = n.y - o.y, c = ax * by - bx * ay;
+    A += c / 2; x += (ax + bx) * c / 6; y += (ay + by) * c / 6;
+    xx += (ax * ax + ax * bx + bx * bx) * c / 12; yy += (ay * ay + ay * by + by * by) * c / 12;
+    xy += (ax * by + 2 * ax * ay + 2 * bx * by + bx * ay) * c / 24;
+  });
+  if (Math.abs(A) < 50) return null;
+  x /= A; y /= A; xx = xx / A - x * x; yy = yy / A - y * y; xy = xy / A - x * y;
+  const mid = (xx + yy) / 2, off = Math.hypot((xx - yy) / 2, xy);
+  return { x: x + o.x, y: y + o.y, a: 2 * Math.sqrt(Math.max(0, mid + off)), b: 2 * Math.sqrt(Math.max(0, mid - off)), rot: Math.atan2(2 * xy, xx - yy) / 2 };
+}
+
 function diagnose(target, mine, error) {
   const px = v => `${Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v))} px`, faults = [];
   if (target.kind === 'line') {
@@ -173,20 +189,17 @@ function diagnose(target, mine, error) {
     faults.push([Math.abs(angle) * Math.PI / 180 * L / 2, `The angle is off by ${Math.abs(angle).toFixed(1)}°.`]);
     faults.push([Math.abs(over) * 0.6, over > 0 ? `You overshot the end by ${px(over)}.` : `You stopped ${px(over)} short.`]);
     faults.push([dist(s, a) * 0.6, `You started ${px(dist(s, a))} off the mark.`]);
-  } else if (target.kind === 'ellipse') {
-    const { cx, cy, a, b, rot } = target, c = Math.cos(rot), s = Math.sin(rot);
-    const ends = [], sides = [], quad = [0, 0];
-    for (const q of mine) {
-      const u = ((q.x - cx) * c + (q.y - cy) * s) / a, v = (-(q.x - cx) * s + (q.y - cy) * c) / b;
-      const r = Math.hypot(u, v), off = r - 1;
-      if (Math.abs(u) > 0.92 * r) ends.push(off * a); else if (Math.abs(v) > 0.92 * r) sides.push(off * b);
-      quad[u * v > 0 ? 0 : 1] += off * b / mine.length;
-    }
-    const avg = z => z.length ? z.reduce((x, y) => x + y, 0) / z.length : 0, E = 2 * avg(ends), S = 2 * avg(sides);
+  } else if (target.closed) {
+    const T = ellipseOf(target.path), M = ellipseOf(mine), way = (v, a, b) => `${px(v)} ${v < 0 ? a : b}`;
+    if (!M) return 'That does not close into an ellipse.';
+    const E = 2 * (M.a - T.a), S = 2 * (M.b - T.b), dx = T.x - M.x, dy = T.y - M.y;
+    let turn = (T.rot - M.rot) * 180 / Math.PI; turn -= 180 * Math.round(turn / 180);
     const gap = Math.min(...mine.slice(-60).map(q => dist(q, mine[0])));
     faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
     faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
-    faults.push([Math.abs(quad[0] - quad[1]) * 1.5, 'The axis is tilted the wrong way.']);
+    faults.push([Math.hypot(dx, dy), `It should sit ${Math.abs(dx) > Math.abs(dy) ? way(dx, 'further left', 'further right') : way(dy, 'higher', 'lower')}.`]);
+    faults.push([Math.abs(turn) * Math.PI / 180 * (T.a - T.b) * 0.7, `Turn it ${Math.abs(turn).toFixed(0)}° ${turn > 0 ? 'clockwise' : 'counterclockwise'}.`
+      + (target.kind === 'cube' ? ' The short axis follows the edges that leave that face.' : '')]);
     faults.push([gap * 0.5, `The ends miss each other by ${px(gap)}.`]);
   } else {
     const goal = evenly(target.path, 240), third = [0, 0, 0];

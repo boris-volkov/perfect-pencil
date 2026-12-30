@@ -12,6 +12,38 @@ function place(path, box) { // move a path to a random spot that keeps it inside
   return { path: path.map(p => ({ x: (p.x - x0) * k + dx, y: (p.y - y0) * k + dy })), k, dx: dx - x0 * k, dy: dy - y0 * k };
 }
 
+/* A cube of half-width 1 seen by a real camera, and the circle inscribed in one face.
+ * Higher levels: stronger perspective, more foreshortened faces, and from 4 up it tumbles. */
+function cube(level) {
+  const D = 9 - 0.5 * level, lo = 0.6 - 0.045 * level, hi = 0.95 - 0.04 * level;
+  const see = p => ({ x: p[0] / p[2], y: p[1] / p[2] });
+  let best;
+  for (let tries = 0; tries < 300; tries++) {
+    const yaw = rand(0.3, 1.27), pitch = pick([-1, 1, 1]) * rand(0.2, 0.75);
+    const roll = level < 4 ? 0 : rand(-1, 1) * Math.PI * Math.min(1, (level - 3) / 4);
+    const turn = ([x, y, z]) => {
+      [x, z] = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)];
+      [y, z] = [y * Math.cos(pitch) - z * Math.sin(pitch), y * Math.sin(pitch) + z * Math.cos(pitch)];
+      return [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll), z];
+    };
+    const faces = [];
+    for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+      const at = (u, v) => { const p = [0, 0, 0]; p[axis] = side; p[(axis + 1) % 3] = u; p[(axis + 2) % 3] = v;
+        const q = turn(p); return [q[0], q[1], q[2] + D]; };
+      const m = at(0, 0), n = [m[0], m[1], m[2] - D];
+      const facing = -(n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) / Math.hypot(...m); // cosine to the viewer
+      if (facing > 0.02) faces.push({ at, facing });
+    }
+    const fits = faces.filter(f => f.facing > lo && f.facing < hi), f = pick(fits.length ? fits : faces);
+    const square = g => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(p => see(g.at(...p)));
+    best = { faces: [f, ...faces.filter(g => g !== f)].map(square), // the shaded face comes first
+      touch: [[1, 0], [0, 1], [-1, 0], [0, -1]].map(p => see(f.at(...p))),
+      circle: Array.from({ length: 181 }, (_, i) => see(f.at(Math.cos(i * Math.PI / 90), Math.sin(i * Math.PI / 90)))) };
+    if (fits.length) break;
+  }
+  return best;
+}
+
 const DRILLS = {
   line: {
     name: 'Lines', how: 'Join the two dots in one stroke.',
@@ -30,8 +62,7 @@ const DRILLS = {
       const at = (a, b, t) => ({ x: a * Math.cos(t) * Math.cos(rot) - b * Math.sin(t) * Math.sin(rot),
         y: a * Math.cos(t) * Math.sin(rot) + b * Math.sin(t) * Math.cos(rot) });
       const r = place(Array.from({ length: 181 }, (_, i) => at(a0, b0, i * Math.PI / 90)), box);
-      return { path: r.path, closed: true, cx: r.dx, cy: r.dy, a: a0 * r.k, b: b0 * r.k, rot,
-        hints: [0, 45, 90, 135].map(i => r.path[i]) };
+      return { path: r.path, closed: true, hints: [0, 45, 90, 135].map(i => r.path[i]) };
     },
   },
   curve: {
@@ -47,6 +78,18 @@ const DRILLS = {
       }
       const { path } = place(pts, box), n = 4 + Math.ceil(level / 2);
       return { path, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
+    },
+  },
+  cube: {
+    name: 'Cubes', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
+    make(level, box) {
+      const c = cube(level), size = Math.min(box.w, box.h) * rand(0.72, 0.92);
+      const all = [...c.faces.flat(), ...c.touch, ...c.circle];
+      const xs = all.map(p => p.x), ys = all.map(p => p.y);
+      const s = size / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const { path } = place(all.map(p => ({ x: p.x * s, y: p.y * s })), box), nf = c.faces.length * 4;
+      return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 3, hints: [],
+        faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
     },
   },
 };
