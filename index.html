@@ -12,11 +12,13 @@
 <body data-mode="draw">
 <canvas id="paper"></canvas>
 <canvas id="marks"></canvas>
+<i id="shadow" aria-hidden="true" hidden></i>
 
 <header>
   <nav aria-label="Mode">
     <button id="mode-draw" aria-pressed="true">Draw</button>
     <button id="mode-practice" aria-pressed="false">Practice</button>
+    <button id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
   </nav>
   <div class="draw-only">
     <button id="undo">Undo</button>
@@ -69,6 +71,11 @@
   </div>
 </aside>
 </div>
+
+<section id="settings" hidden aria-label="Settings">
+  <label><input type="checkbox" id="set-shadow"> Pencil shadow</label>
+  <p>The patch of lead that will touch the paper, at the tilt you are holding and the pressure of your last stroke.</p>
+</section>
 
 <section id="log" hidden aria-label="Pen events">
   <p>This is what the browser sent. Close it, draw marks that go missing, open it again, then copy.</p>

@@ -12,6 +12,8 @@ Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps 
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
+A hovering pen casts a shadow: the patch of lead that would touch down, true to size, at the tilt you are holding and the usual pressure of your last stroke. Turn it off under Settings.
+
 ### Firefox and drawing tablets
 
 Firefox hides the first 10 px or so of every pen stroke ([bug 1716355](https://bugzilla.mozilla.org/show_bug.cgi?id=1716355)). The app fills the gap with its best guess. To shrink it, set `dom.w3c_pointer_events.scroll_by_pen.enabled` to `false` in `about:config`; the pen then no longer scrolls pages by dragging.

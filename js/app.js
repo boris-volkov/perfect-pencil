@@ -60,8 +60,19 @@ const log = {
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'mousedown', 'click', 'contextmenu'])
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
+/* ---- settings ---------------------------------------------------------------------- */
+const prefs = { shadow: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
+function settings(open) {
+  if ($('settings').hidden === !open) return;
+  $('settings').hidden = !open; $('open-settings').setAttribute('aria-expanded', open);
+}
+$('open-settings').onclick = () => settings($('settings').hidden);
+$('set-shadow').checked = prefs.shadow;
+$('set-shadow').onchange = e => { prefs.shadow = e.target.checked; try { localStorage.setItem('perfect-pencil-settings', JSON.stringify(prefs)); } catch (x) {} };
+
 /* ---- pen -------------------------------------------------------------------------- */
-const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true };
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true, over: null, firm: 0.5 };
 
 function read(e) { // one pointer sample -> what the pencil needs
   const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -89,6 +100,7 @@ const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; };
 
 paper.addEventListener('pointerdown', start);
 function start(e) {
+  settings(false);
   if (pen.active && (pen.active.type === 'pen' || pen.active.id === e.pointerId)) { log.say('last stroke never ended'); finish({ type: 'lost', pointerId: pen.active.id, timeStamp: e.timeStamp }); }
   if (pen.active || e.button > 0) return log.say('ignored: ' + (pen.active ? 'busy' : 'other button'));
   if (e.pointerType === 'pen') pen.seen = true;
@@ -227,9 +239,11 @@ paper.addEventListener('pointermove', e => {
   if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }
   else if (e.pointerType === 'pen' && e.pressure > 0 && e.buttons & 1) { log.say('no pointerdown: started here'); start(e); }
   else if (e.pointerType !== 'touch') { // the pencil window follows a hovering pen
-    note(read(e)); if (e.pointerType === 'pen') pen.hover = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    const p = read(e); note(p); pen.over = p; if (e.pointerType === 'pen') pen.hover = { x: e.clientX, y: e.clientY, t: e.timeStamp };
   }
 });
+
+paper.addEventListener('pointerleave', () => { pen.over = null; });
 
 const join = list => {
   const out = new Float32Array(list.reduce((n, d) => n + d.length, 0));
@@ -273,7 +287,9 @@ function finish(e) {
   if (a.landing) land(a);
   if (a.type === 'pen') level(a);
   if (e.type === 'pointerup') reach(a, e);
-  a.stroke.end(); flush(a); pen.active = null; log.say(`stroke: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure`);
+  a.stroke.end(); flush(a); pen.active = null; pen.over = null;
+  if (a.points.length > 5) pen.firm = a.points.map(p => p.pressure).sort((p, q) => p - q)[a.points.length >> 1];
+  log.say(`stroke: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure`);
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
   const s = { id: ++page.seq, data };
@@ -581,6 +597,7 @@ const Practice = (() => {
 const bar = () => document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); // the header can wrap
 function setMode(m) {
   if (pen.active) return;
+  settings(false);
   mode = document.body.dataset.mode = m;
   $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
   bar();
@@ -592,6 +609,7 @@ $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () 
 
 addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) log.toggle();
+  if (e.key === 'Escape') settings(false);
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -633,9 +651,23 @@ function calm(now) {
   pen.stale = false;
 }
 
+/* The shadow under a hovering pen: the patch of lead that would touch down right now, true to
+ * size. A hovering pen has no pressure to report, so it borrows the usual one of the last stroke. */
+const shade = { x: 0, y: 0, t: 0, on: false };
+function shadow(now) {
+  const p = pen.active || !prefs.shadow ? null : pen.over, s = shade, el = $('shadow');
+  if (!p) { if (s.on) { s.on = false; el.hidden = true; } return; }
+  const tilt = pen.shift && p.pressure ? pen.tilt : p.tilt, tx = tilt * Math.cos(p.az), ty = tilt * Math.sin(p.az);
+  const e = s.on ? 1 - Math.exp(-Math.min(100, now - s.t) / 40) : 1; // settle the tilt sensor, but never lag the position
+  s.x += (tx - s.x) * e; s.y += (ty - s.y) * e; s.t = now;
+  const lean = Math.hypot(s.x, s.y), k = contact(lean, pen.firm), h = contact(lean, 0.5), off = Math.max(0, h.a - h.b) / (lean || 1);
+  el.style.transform = `translate(${p.x + off * s.x}px, ${p.y + off * s.y}px) rotate(${Math.atan2(s.y, s.x)}rad) scale(${k.a}, ${k.b})`;
+  if (!s.on) { s.on = true; el.hidden = false; }
+}
+
 function frame(now = performance.now()) {
   if (engine.dirty) engine.draw();
-  calm(now);
+  calm(now); shadow(now);
   requestAnimationFrame(frame);
 }
 
