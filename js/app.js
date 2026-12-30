@@ -31,7 +31,7 @@ function openStore() {
         const saved = e.target.result;
         if (!saved.length || page.strokes.length || pen.active) return;
         page.strokes = saved; page.seq = saved[saved.length - 1].id;
-        $('hello').hidden = true;
+       
         if (mode === 'draw') { engine.load(page.strokes); buttons(); }
       }; });
     };
@@ -103,7 +103,7 @@ function start(e) {
   window.focus(); // beside a chat the keyboard is elsewhere, and the shortcuts would go there
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
-  if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
+  if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); }
   pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(inHand()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
   if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
@@ -626,7 +626,7 @@ function frame(now = performance.now()) {
 try {
   bar(); engine = new Engine(paper); pick(chosen); buttons(); engine.load([sample()]); openStore(); frame();
 } catch (e) {
-  $('hello').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
+  $('broken').hidden = false; $('broken').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
   console.error(e);
 }
 }
