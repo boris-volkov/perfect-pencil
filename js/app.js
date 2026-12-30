@@ -74,13 +74,14 @@ paper.addEventListener('pointerdown', e => {
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
   const lead = lift(); // the hover that led here belongs to this stroke
-  pen.active = { id: e.pointerId, stroke: new Stroke(isWhite()), raw: [], data: lead, run: 0, v: 0, last: null };
+  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: lead, run: 0, v: 0, last: null, moves: 0 };
   feed(e);
 });
 
 function feed(e) {
   const a = pen.active, list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const s of list.length ? list : [e]) {
+    if (a.last && s.timeStamp < a.last.t) continue; // already drawn from an early channel, see below
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
     a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: s.pointerType === 'pen' ? ink(p.pressure, p.tilt) : 1 }); a.last = p; note(p);
@@ -90,7 +91,7 @@ function feed(e) {
 function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
 
 paper.addEventListener('pointermove', e => {
-  if (pen.active) { if (e.pointerId === pen.active.id) feed(e); }
+  if (pen.active) { if (e.pointerId === pen.active.id) { pen.active.moves++; feed(e); } }
   else if (e.pointerType !== 'touch') { note(read(e)); if (e.pointerType === 'pen' && !e.buttons) hover(e); }
 });
 
@@ -130,9 +131,34 @@ const join = list => {
 };
 paper.addEventListener('pointerleave', () => { if (!pen.active) settle(); });
 
+
+/* Some browsers hold back pointermove until the pen has travelled several millimetres,
+ * which turned short strokes into dots. Until the first one arrives, take movement from
+ * the raw channels, and always finish the line where the pen came up. */
+paper.addEventListener('pointerrawupdate', e => {
+  const a = pen.active;
+  if (a && !a.moves && e.pointerId === a.id) feed(e);
+});
+paper.addEventListener('touchmove', e => {
+  const a = pen.active, t = e.changedTouches[0];
+  if (!a || a.moves || !t || !a.last) return;
+  feed({ clientX: t.clientX, clientY: t.clientY, timeStamp: e.timeStamp, pointerType: a.type, pressure: t.force || a.last.pressure,
+    altitudeAngle: t.altitudeAngle ?? Math.PI / 2 - a.last.tilt, azimuthAngle: t.azimuthAngle ?? a.last.az });
+}, { passive: true });
+function reach(a, e) {
+  const from = a.last, d = Math.hypot(e.clientX - from.x, e.clientY - from.y);
+  if (d < 0.5) return;
+  // with nothing but the landing to go by, its pressure is still near zero: assume a light hand
+  const pressure = a.raw.length > 2 ? from.pressure : Math.max(from.pressure, 0.35), n = Math.max(2, Math.min(12, Math.ceil(d / 3)));
+  for (let i = 1; i <= n; i++) {
+    const p = { ...from, x: from.x + (e.clientX - from.x) * i / n, y: from.y + (e.clientY - from.y) * i / n, t: from.t + (e.timeStamp - from.t) * i / n, pressure };
+    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: a.type === 'pen' ? ink(p.pressure, p.tilt) : 1 });
+  }
+}
 function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
+  if (e.type === 'pointerup') reach(a, e);
   a.stroke.end(); flush(a); pen.active = null;
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
