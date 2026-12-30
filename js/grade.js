@@ -35,7 +35,10 @@ const HARSH = {
   GIVE: 0.05,     // ratio of thickness error that is free
   FINE: 4,        // px added to both sides of that ratio: a slip on a thin line is hard to see
   SEEN: 0.92,     // how much of the mark's full width the eye takes in, since its edges fade out
-  WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
+  WIDTH_SHARE: 0.4, // thickness' share of the total in the weight drill
+  // In the weight drill the ribbon is the target, so room for error goes by how wide it is there:
+  // this share of its width, plus px, plus a little for the length of the stroke, scores 37.
+  RIBBON: [0.34, 0.5, 0.002],
   WEIGHT: 0.65,   // accuracy's share of the total (geometric mean)
 };
 
@@ -179,11 +182,16 @@ function grade(raw, target) {
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
   const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
-  const error = Math.max(weighed(strays), missed);
   // An ellipse packs a lot of drawing into a small space, so go by the length of a lap instead of its size.
   const scale = target.closed ? 0.9 * target.length : target.size;
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * scale) * (target.slack || 1); // slack: the target was not shown
-  const exact = e => 100 * Math.exp(-((e / tol) ** 1.25)), accuracy = exact(error);
+  // Everywhere below, errors are measured in units of the room allowed at that point of the target.
+  const [byWidth, plus, byLength] = HARSH.RIBBON, wideAt = i => target.width[Math.round(i / 239 * (target.width.length - 1))];
+  const room = i => target.width ? byWidth * wideAt(i) + plus + byLength * target.size : tol;
+  const strayed = hits.map(h => h.d / room(h.i)), short = gaps.map((q, i) => q.d / room(i));
+  // Beside a ribbon the score falls off slowly while you are mostly in it and fast once you are out.
+  const exact = e => 100 * Math.exp(-(e ** (target.width ? 2 : 1.25))), accuracy = exact(Math.max(weighed(strayed), rms(short)));
+  const error = Math.max(weighed(strays), missed);
 
   // Judge flow against the ellipse you did draw, so a misplaced one is not marked down twice.
   const own = target.closed && ellipseOf(mine), ref = own ? evenly(ellipsePath(own), 240) : goal;
@@ -214,16 +222,16 @@ function grade(raw, target) {
     const back = dist(mine[0], goal[0]) > dist(mine[0], goal[239]), dirs = headings(goal).map(d => back ? (d + 4) % 8 : d);
     parts = shares(dirs).map((share, dir) => ({ dir, share })).filter(p => p.share >= 0.08);
     for (const p of parts) {
-      let s = 0, n = 0; hits.forEach((h, i) => { if (dirs[h.i] === p.dir) { s += (h.d * mine[i].w) ** 2; n += mine[i].w ** 2; } });
-      const e = Math.max(n ? Math.sqrt(s / n) : 0, rms(gaps.filter((_, i) => dirs[i] === p.dir).map(q => q.d)));
+      let s = 0, n = 0; hits.forEach((h, i) => { if (dirs[h.i] === p.dir) { s += (strayed[i] * mine[i].w) ** 2; n += mine[i].w ** 2; } });
+      const e = Math.max(n ? Math.sqrt(s / n) : 0, rms(short.filter((_, i) => dirs[i] === p.dir)));
       p.score = total100(exact(e), width && widthScore(width.off.filter((_, i) => dirs[back ? 239 - i : i] === p.dir)));
     }
   }
   const cost = costs({ score, mine, m, dips, accuracy, continuity, steady, width,
-    off: missed > weighed(strays) ? spread(mine.length, gaps.map(q => [q.i, q.d ** 2])) : strays.map((d, i) => (d * mine[i].w) ** 2),
+    off: rms(short) > weighed(strayed) ? spread(mine.length, gaps.map((q, i) => [q.i, short[i] ** 2])) : strayed.map((d, i) => (d * mine[i].w) ** 2),
     shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
   return { target, spin, cost, parts, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
-    note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
+    note: width && width.score < accuracy ? width.note : diagnose(target, mine, error, width && outside(width, hits, wideAt)), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
 const ellipsePath = ({ x, y, a, b, rot }) => Array.from({ length: 181 }, (_, i) => {
@@ -281,7 +289,17 @@ function ellipseOf(stroke) {
   return { x: x + o.x, y: y + o.y, a: 2 * Math.sqrt(Math.max(0, mid + off)), b: 2 * Math.sqrt(Math.max(0, mid - off)), rot: Math.atan2(2 * xy, xx - yy) / 2 };
 }
 
-function diagnose(target, mine, error) {
+/* How much of the mark lies outside the ribbon. */
+function outside(width, hits, wideAt) {
+  let out = 0, all = 0; const n = width.got.length;
+  hits.forEach(h => {
+    const g = width.got[Math.min(n - 1, width.flipped ? n - 1 - h.i : h.i)], w = wideAt(h.i), inside = Math.max(0, Math.min(g / 2, h.d + w / 2) - Math.max(-g / 2, h.d - w / 2));
+    all += g; out += g - inside;
+  });
+  return out / all;
+}
+
+function diagnose(target, mine, error, out) {
   const px = v => `${Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v))} px`, faults = [];
   if (target.kind === 'line') {
     let [a, b] = [target.path[0], target.path[target.path.length - 1]], s = mine[0], e = mine[mine.length - 1];
@@ -319,6 +337,7 @@ function diagnose(target, mine, error) {
     const w = third.indexOf(Math.max(...third));
     faults.push([1e9, `Worst in the ${['first', 'middle', 'last'][w]} third, ${px(third[w])} off on average.`]);
   }
+  if (out > 0.15) return `${Math.round(out * 100)}% of the mark is outside the ribbon.`;
   if (error < 1) return `Off by ${px(error)}. Nothing to correct.`;
   return faults.sort((p, q) => q[0] - p[0])[0][1];
 }
@@ -374,7 +393,8 @@ function thickness(target, mine, goal) {
     let best = 0; for (let j = 1; j <= n; j++) if (dist(mine[j], g) < dist(mine[best], g)) best = j;
     got.push(smooth[best]); near.push(best);
   });
-  if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at, near]) a.reverse(); // in the order it was drawn
+  const flipped = dist(mine[0], goal[0]) > dist(mine[0], goal[m]);
+  if (flipped) for (const a of [want, got, at, near]) a.reverse(); // in the order it was drawn
   // As a ratio, because that is how tilt works: each degree changes the thickness by about an eighth,
   // whether the line is medium or thick. So the same slip of the hand costs the same anywhere.
   // The very ends count for less, since the pencil turns a little as it lands and lifts.
@@ -386,7 +406,7 @@ function thickness(target, mine, goal) {
   for (let i = 0; i + run <= off.length; i += 5) if (Math.abs(mean(off, i)) > Math.abs(mean(off, worst))) worst = i;
   const where = worst < 60 ? 'near the start' : worst > 140 ? 'near the end' : 'in the middle', px = v => v < 10 ? v.toFixed(1) : Math.round(v);
   const thin = mean(off, worst) < 0;
-  return { score, want, got, at, near, off: off.map(v => v * v),
+  return { score, want, got, at, near, flipped, off: off.map(v => v * v),
     note: score > 92 ? 'Thickness is spot on.' : `Too ${thin ? 'thin' : 'thick'} ${where}: ${px(mean(got, worst))} px, not ${px(mean(want, worst))}. ${thin ? 'Tilt more' : 'More upright'} there.` };
 }
 

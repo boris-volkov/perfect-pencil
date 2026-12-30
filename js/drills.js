@@ -114,7 +114,7 @@ function ribbon(level, path, even) {
   const hard = width.slice();
   width.forEach((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - 8); j <= Math.min(240, i + 8); j++) { t += hard[j]; n++; } width[i] = t / n; });
   if (even) width.fill(Math.min(...width)); // where a curve runs along the lean, all of it has to fit
-  return { path, width, slack: 1.3, hints: [] };
+  return { path, width, hints: [] };
 }
 
 /* Levels 1 to 3 hold a single width, from a wider choice each time; then the swells begin. */

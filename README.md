@@ -27,6 +27,7 @@ Lines, ellipses, circles, curves, weighted lines, weighted curves, cube circles 
 - **Accuracy** is the RMS distance between the middle of the stroke and the target, measured both ways.
 - **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.
 - **Thickness**, in the weighted drills, is judged as a ratio to the ribbon, because each degree of tilt changes the mark by about an eighth whatever its size. It uses the width you can see, without the faint outer edge, and goes easier on very thin parts and on the very ends.
+- In the weighted drills, room for error goes by how wide the ribbon is at that point, so a thin ribbon has to be hit more exactly. The score falls slowly while the mark is mostly inside and fast once it is out.
 - **Softness** matters: mistakes are weighed by how dark the mark was compared with the darkest part of the same stroke, so faint searching loops cost little and firm ones cost in full.
 - The total is a weighted geometric mean, so one good half cannot rescue the other.
 
