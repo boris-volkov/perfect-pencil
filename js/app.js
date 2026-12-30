@@ -235,7 +235,7 @@ function sample() { // first visit: one stroke that goes from upright to laid do
 const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 75;
   const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh(), weight: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
@@ -251,6 +251,7 @@ const Practice = (() => {
   }
 
   function show(extra) {
+    document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); // it can wrap
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
     $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
@@ -432,7 +433,7 @@ addEventListener('blur', unshift);
 addEventListener('resize', () => {
   if (!engine) return;
   engine.resize(); pen.stale = true;
-  if (mode === 'practice') { Practice.graded ? Practice.redraw() : Practice.next(); }
+  if (mode === 'practice') { document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); Practice.graded ? Practice.redraw() : Practice.next(); }
 });
 
 function frame() {

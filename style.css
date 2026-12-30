@@ -35,7 +35,7 @@ header [aria-pressed=true] { box-shadow: inset 0 -3px var(--cream); border-radiu
 [data-mode=practice] #tip { left: auto; right: 16px; width: 180px; }
 @media (max-height: 709px) { [data-mode=practice] #tip { display: none; } }
 
-#panel { position: fixed; right: 16px; top: 68px; width: 300px; background: #fff; border: 2px solid var(--lead); border-radius: 6px; padding: 14px 16px; }
+#panel { position: fixed; right: 16px; top: calc(var(--bar, 52px) + 16px); width: 300px; background: #fff; border: 2px solid var(--lead); border-radius: 6px; padding: 14px 16px; }
 .level { display: flex; align-items: center; gap: 10px; }
 .level label { margin-left: auto; font-size: 14px; display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
 input { accent-color: var(--red); width: 18px; height: 18px; }

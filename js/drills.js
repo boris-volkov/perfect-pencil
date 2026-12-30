@@ -44,6 +44,32 @@ function cube(level) {
   return best;
 }
 
+/* A random smooth curve of length L that bends more at higher levels. */
+function wave(level, L) {
+  const waves = 0.5 + level * 0.17, dir = rand(0, 6.28);
+  const w1 = rand(0.8, 1.2) * waves, a1 = pick([-1, 1]) * rand(0.6, 0.75 + 0.06 * level), p1 = rand(0, 6.28);
+  const a2 = level > 3 ? rand(0, 0.05 * level) : 0, p2 = rand(0, 6.28);
+  let x = 0, y = 0; const pts = [{ x, y }];
+  for (let i = 1; i <= 240; i++) {
+    const s = i / 240, th = dir + a1 * Math.sin(6.28 * w1 * s + p1) + a2 * Math.sin(6.28 * w1 * 1.9 * s + p2);
+    x += Math.cos(th) * L / 240; y += Math.sin(th) * L / 240; pts.push({ x, y });
+  }
+  return pts;
+}
+
+const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * d });
+
+/* Gives a path a thickness that swells and narrows, more often at higher levels. */
+function ribbon(level, path) {
+  const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
+  const w = Array.from({ length: knots }, (_, i) => (i + first) % 2 ? rand(0.75, 1) * (14 + 0.9 * level) : rand(2.5, 4));
+  const width = path.map((_, i) => {
+    const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
+    return w[k] + (w[k + 1] - w[k]) * e;
+  });
+  return { path, width, slack: 2, hints: [] };
+}
+
 const DRILLS = {
   line: {
     name: 'Lines', how: 'Join the two dots in one stroke.',
@@ -78,34 +104,24 @@ const DRILLS = {
   curve: {
     name: 'Curves', how: 'Follow the curve in one stroke.',
     make(level, box) {
-      const L = (box.w + box.h) * (0.3 + 0.045 * level), waves = 0.5 + level * 0.17, dir = rand(0, 6.28);
-      const w1 = rand(0.8, 1.2) * waves, a1 = pick([-1, 1]) * rand(0.6, 0.75 + 0.06 * level), p1 = rand(0, 6.28);
-      const a2 = level > 3 ? rand(0, 0.05 * level) : 0, p2 = rand(0, 6.28);
-      let x = 0, y = 0; const pts = [{ x, y }];
-      for (let i = 1; i <= 240; i++) {
-        const s = i / 240, th = dir + a1 * Math.sin(6.28 * w1 * s + p1) + a2 * Math.sin(6.28 * w1 * 1.9 * s + p2);
-        x += Math.cos(th) * L / 240; y += Math.sin(th) * L / 240; pts.push({ x, y });
-      }
+      const pts = wave(level, (box.w + box.h) * (0.3 + 0.045 * level));
       const { path } = place(pts, box), n = 4 + Math.ceil(level / 2);
       return { path, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
     },
   },
   weight: {
-    name: 'Weight', how: 'Fill the ribbon in one stroke. Tilt for thick, upright for thin.',
+    name: 'Weighted lines', how: 'Fill the ribbon in one stroke. Tilt for thick, upright for thin.',
+    make(level, box) { // mostly across the way the pencil leans, where tilt shows most
+      const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * Math.min(0.95, 0.2 + 0.1 * level);
+      const t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
+      return ribbon(level, place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path);
+    },
+  },
+  weightcurve: {
+    name: 'Weighted curves', how: 'Fill the ribbon in one stroke. Your mark is widest when you draw across the way the pencil leans.',
     make(level, box) {
-      const pad = 16, inner = { x: box.x + pad, y: box.y + pad, w: box.w - 2 * pad, h: box.h - 2 * pad };
-      let path;
-      if (level < 4) { // lines, mostly across the way the pencil leans, where tilt shows most
-        const L = Math.min(inner.w, inner.h * 1.4) * (0.2 + 0.1 * level), t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
-        path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), inner).path;
-      } else path = DRILLS.curve.make(level - 3, inner).path;
-      const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
-      const w = Array.from({ length: knots }, (_, i) => (i + first) % 2 ? rand(0.75, 1) * (14 + 0.9 * level) : rand(2.5, 4));
-      const width = path.map((_, i) => {
-        const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
-        return w[k] + (w[k + 1] - w[k]) * e;
-      });
-      return { path, width, slack: 2, hints: [] };
+      const b = inset(box, 16);
+      return ribbon(level, place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level)), b).path);
     },
   },
   cube: {
