@@ -35,7 +35,8 @@ const LEAD = {
   DARK: 2.3,       // how much lead a pass leaves
   TONE: 1.5,       // how dark a given amount of lead looks
   RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
-  LIGHT: 1.9,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
+  LIGHT: 2.6,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
+  FIRM: 0.6,       // the pressure that counts as a firm line; higher = everything lighter
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
@@ -74,7 +75,7 @@ function contact(tilt, pressure) {
   return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, t1, t2, sink: limit };
 }
 
-const push = pressure => 0.925 * Math.pow(Math.max(pressure, 0.01) / 0.5, LEAD.LIGHT);
+const push = pressure => 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT);
 /* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
 function ink(pressure, tilt) {
   const k = contact(tilt, pressure);

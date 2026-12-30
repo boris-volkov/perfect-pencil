@@ -78,7 +78,7 @@ function feed(e) {
   for (const s of list.length ? list : [e]) {
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
-    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: ink(p.pressure, p.tilt) }); a.last = p; note(p);
+    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: s.pointerType === 'pen' ? ink(p.pressure, p.tilt) : 1 }); a.last = p; note(p);
   }
   flush(a);
 }
@@ -323,7 +323,8 @@ function frame() {
     pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure);
     const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
     $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
-    $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px mark`;
+    $('press').textContent = `${Math.round(pen.pressure * 100)}% pressure`;
+    $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px`;
   }
   requestAnimationFrame(frame);
 }
