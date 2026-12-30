@@ -12,7 +12,7 @@ Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps 
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
-A hovering pen casts a shadow: the patch of lead that would touch down, true to size, at the tilt you are holding and the usual pressure of your last stroke. Turn it off under Settings.
+A hovering pen casts a shadow: the patch of lead that would touch down, true to size, at the tilt you are holding and the usual pressure of your last stroke. Settings can turn off the shadow, or the crosshair, which marks the tip of the pencil and so sits beside the mark when you tilt.
 
 ### Firefox and drawing tablets
 

@@ -61,15 +61,20 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
 /* ---- settings ---------------------------------------------------------------------- */
-const prefs = { shadow: true };
+const prefs = { shadow: true, crosshair: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
 function settings(open) {
   if ($('settings').hidden === !open) return;
   $('settings').hidden = !open; $('open-settings').setAttribute('aria-expanded', open);
 }
 $('open-settings').onclick = () => settings($('settings').hidden);
-$('set-shadow').checked = prefs.shadow;
-$('set-shadow').onchange = e => { prefs.shadow = e.target.checked; try { localStorage.setItem('perfect-pencil-settings', JSON.stringify(prefs)); } catch (x) {} };
+const wear = () => document.body.classList.toggle('no-crosshair', !prefs.crosshair);
+for (const key in prefs) {
+  const box = $('set-' + key); if (!box) continue;
+  box.checked = prefs[key];
+  box.onchange = () => { prefs[key] = box.checked; wear(); try { localStorage.setItem('perfect-pencil-settings', JSON.stringify(prefs)); } catch (e) {} };
+}
+wear();
 
 /* ---- pen -------------------------------------------------------------------------- */
 const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true, over: null, firm: 0.5 };
@@ -662,6 +667,7 @@ function shadow(now) {
   s.x += (tx - s.x) * e; s.y += (ty - s.y) * e; s.t = now;
   const lean = Math.hypot(s.x, s.y), k = contact(lean, pen.firm), h = contact(lean, 0.5), off = Math.max(0, h.a - h.b) / (lean || 1);
   el.style.transform = `translate(${p.x + off * s.x}px, ${p.y + off * s.y}px) rotate(${Math.atan2(s.y, s.x)}rad) scale(${k.a}, ${k.b})`;
+  el.style.opacity = 0.3 + 0.5 * Math.max(0, 1 - k.b / 2.5); // a fine point is drawn darker, or it would be lost
   if (!s.on) { s.on = true; el.hidden = false; }
 }
 
