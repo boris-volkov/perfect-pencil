@@ -1,11 +1,13 @@
 /* The pencil.
  *
- * GEOMETRY. The lead is a solid of revolution with profile  z = K * r^P.
- * P = 1 is a cone, P = 2 a parabola; 1.22 is a parabola with a sharper tip.
- * Lean it by `tilt` and the side of the curve touches the paper where its slope
- * equals tan(tilt). Press it in by `depth` and the part below the paper line is
- * the contact patch. Everything the pencil draws comes from that patch, and the
- * profile window draws the same curve.
+ * GEOMETRY. The lead is a solid of revolution. Lean it by `tilt` and it touches the
+ * paper where its side has slope t = tan(tilt), so the profile is written directly in
+ * terms of that slope: how fast the touching point travels up the side as you lean.
+ *     dr/dt = TIP + BODY * t + SIDE * t^FLARE
+ * Integrating gives the radius r(t), and dz = t dr gives the height z(t).
+ * BODY alone would open the mark evenly; SIDE makes it take off when laid down.
+ * Press it in and the part below the paper line is the contact patch. Everything the
+ * pencil draws comes from that patch, and the profile window draws the same curve.
  *
  * RENDERING. Patches are stamped as ellipses into a float texture (WebGL2).
  * A fine paper height map varies how much lead each spot takes. It tints the
@@ -22,46 +24,57 @@
 
 /* ---- tune the feel here ------------------------------------------------ */
 const LEAD = {
-  P: 1.22,         // profile exponent: lower = sharper tip, faster widening
-  R45: 3.0,        // radius that touches at 45 degrees; bigger = blunter
+  TIP: 0.03,       // roundness of the very point: smaller = sharper
+  BODY: 10.6,      // widening from upright to about 40 degrees
+  SIDE: 10.5,      // widening when laid down, 45 degrees and up
+  FLARE: 3.6,      // how suddenly that takes off
   RMAX: 120,       // radius of the whole lead
   DEPTH: 0.25,     // how far the lead sinks in at medium pressure
+  POINT: 0.4,      // share of that depth when upright, so the point stays fine
   MAX_TILT: 65 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // how much lead a pass leaves
   TONE: 1.5,       // how dark a given amount of lead looks
   RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
+  LIGHT: 1.9,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
-const K = 1 / (LEAD.P * Math.pow(LEAD.R45, LEAD.P - 1));
-const height = r => K * Math.pow(Math.abs(r), LEAD.P);
+const radius = t => { // both take the slope t, negative on the far side
+  const u = Math.abs(t), n = LEAD.FLARE;
+  return Math.sign(t) * (LEAD.TIP * u + LEAD.BODY * u * u / 2 + LEAD.SIDE * Math.pow(u, n + 1) / (n + 1));
+};
+const height = t => {
+  const u = Math.abs(t), n = LEAD.FLARE;
+  return LEAD.TIP * u * u / 2 + LEAD.BODY * u * u * u / 3 + LEAD.SIDE * Math.pow(u, n + 2) / (n + 2);
+};
+const TMAX = (() => { // slope where the lead reaches full width
+  let a = 0, b = 50;
+  for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (radius(m) < LEAD.RMAX) a = m; else b = m; }
+  return a;
+})();
 
 /* Contact patch for a lean and a pressure (0..1).
  * a: half length along the lean, b: half width, c: distance from tip to centre. */
 function contact(tilt, pressure) {
   const th = Math.min(Math.max(tilt, 0), LEAD.MAX_TILT);
-  const depth = LEAD.DEPTH * (0.35 + 1.3 * pressure);
-  const s = Math.sin(th), co = Math.cos(th);
-  const Y = r => height(r) * co - r * s;                 // height above paper
-  const X = r => height(r) * s + r * co;                 // position along paper
-  const rc = Math.min(LEAD.RMAX, Math.pow(Math.tan(th) / (K * LEAD.P), 1 / (LEAD.P - 1)));
-  const limit = Y(rc) + depth;
-  const edge = (inside, outside) => {
-    if (Y(outside) < limit) return outside;
-    for (let i = 0; i < 22; i++) {
-      const m = (inside + outside) / 2;
-      if (Y(m) < limit) inside = m; else outside = m;
-    }
+  const depth = LEAD.DEPTH * (0.35 + 1.3 * pressure) * (LEAD.POINT + (1 - LEAD.POINT) * Math.min(1, th / (Math.PI / 6)));
+  const s = Math.sin(th), co = Math.cos(th), tc = Math.min(TMAX, Math.tan(th));
+  const Y = t => height(t) * co - radius(t) * s;         // height above paper
+  const X = t => height(t) * s + radius(t) * co;         // position along paper
+  const limit = Y(tc) + depth;
+  const edge = (f, inside, outside, max) => {
+    if (f(outside) < max) return outside;
+    for (let i = 0; i < 24; i++) { const m = (inside + outside) / 2; if (f(m) < max) inside = m; else outside = m; }
     return inside;
   };
-  const r1 = edge(rc, -LEAD.RMAX), r2 = edge(rc, LEAD.RMAX);
-  const x1 = X(r1), x2 = X(r2);
-  const round = Math.pow(depth / K, 1 / LEAD.P);         // patch when upright
-  const b = Math.hypot(s > 0.01 ? Math.sqrt(2 * depth * rc / s) : 0, round * co * co);
-  return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, r1, r2, depth, sink: limit };
+  const t1 = edge(Y, tc, -TMAX, limit), t2 = edge(Y, tc, TMAX, limit);
+  const x1 = X(t1), x2 = X(t2);
+  const point = radius(edge(height, 0, TMAX, depth));    // half width of the point itself
+  const b = Math.hypot(s > 0.01 ? Math.sqrt(2 * depth * radius(tc) / s) : 0, point * Math.pow(co, 6));
+  return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, t1, t2, sink: limit };
 }
 
-const push = pressure => Math.pow(Math.max(pressure, 0.01), 1.25) * 2.2;
+const push = pressure => 0.925 * Math.pow(Math.max(pressure, 0.01) / 0.5, LEAD.LIGHT);
 /* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
 function ink(pressure, tilt) {
   const k = contact(tilt, pressure);
@@ -319,24 +332,23 @@ function drawTip(canvas, tilt, pressure) {
   g.fillStyle = '#a9dcec'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#f7f6f3'; g.fillRect(0, floor, w, h);
   const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
+  const on = t => [radius(t), height(t)];
   const shape = (pts, fill) => {
     g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); g.closePath();
     g.fillStyle = fill; g.fill();
   };
-  const R = LEAD.RMAX, zR = height(R), slope = K * LEAD.P * Math.pow(R, LEAD.P - 1);
+  const R = LEAD.RMAX, zR = height(TMAX), slope = TMAX;
   const R2 = R + 26, z2 = zR + 26 * slope;
   shape([[-R2, z2], [R2, z2], [R2, z2 + 400], [-R2, z2 + 400]], '#c8232c');
   shape([[R2 * 0.35, z2], [R2, z2], [R2, z2 + 400], [R2 * 0.35, z2 + 400]], '#8f141c');
   shape([[-R, zR], [R, zR], [R2, z2], [-R2, z2]], '#e3b98a');
   shape([[R * 0.35, zR], [R, zR], [R2, z2], [R2 * 0.35, z2]], '#c3925f');
-  const side = (a, b) => Array.from({ length: 49 }, (_, i) => {
-    const u = a + (b - a) * i / 48, r = Math.sign(u) * u * u * R; return [r, height(r)];
-  });
+  const side = (a, b) => Array.from({ length: 49 }, (_, i) => on(TMAX * (a + (b - a) * i / 48)));
   shape(side(-1, 1), '#2b2a2e');
-  shape([...side(-0.75, -0.1), [-R * 0.35, zR]], '#56555c');
+  shape([...side(-0.88, -0.1), [-R * 0.35, zR]], '#56555c');
   // the part of the curve that is touching
   g.beginPath();
-  for (let i = 0; i <= 24; i++) { const r = k.r1 + (k.r2 - k.r1) * i / 24; g[i ? 'lineTo' : 'moveTo'](...at(r, height(r))); }
+  for (let i = 0; i <= 24; i++) g[i ? 'lineTo' : 'moveTo'](...at(...on(k.t1 + (k.t2 - k.t1) * i / 24)));
   g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
   // the same patch from above, directly below
   const cx = ox + S * k.c, cy = floor + (h - floor) / 2;
