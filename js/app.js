@@ -5,8 +5,6 @@ const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#232226';
-const HOVER = true; // a pen held just above the page leaves the faintest mark
-const HOVER_WAIT = 400; // ms after lifting before it does, so moving to the next line leaves no link
 let engine, mode = 'draw', white = false;
 try { white = localStorage.getItem('perfect-pencil-white') === '1'; } catch (e) {}
 const isWhite = () => white && mode === 'draw'; // practice is graded in black
@@ -39,7 +37,7 @@ function openStore() {
 }
 
 /* ---- pen -------------------------------------------------------------------------- */
-const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, lifted: -1e9, stale: true };
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true };
 
 function read(e) { // one pointer sample -> what the pencil needs
   const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -74,11 +72,16 @@ paper.addEventListener('pointerdown', e => {
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
-  const lead = lift(); // the hover that led here belongs to this stroke
-  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: lead, run: 0, v: 0, last: null, moves: 0 };
-  if (e.pointerType === 'pen') { pen.active.landing = { all: [], lead, off: 0 }; engine.save(); }
+  pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0 };
+  if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
 });
+
+/* What the grader gets for each sample: where the stylus was, and the mark it made. */
+function record(p, type) {
+  const k = contact(p.tilt, p.pressure), off = Math.max(0, k.a - k.b), lx = Math.cos(p.az), ly = Math.sin(p.az);
+  return { x: p.x, y: p.y, t: p.t, ink: type === 'pen' ? ink(p.pressure, p.tilt) : 1, a: k.a, b: k.b, lx, ly, mx: p.x + off * lx, my: p.y + off * ly };
+}
 
 function feed(e) {
   const a = pen.active, list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
@@ -87,7 +90,7 @@ function feed(e) {
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
     if (a.landing) a.landing.all.push(p); else a.stroke.add(p);
-    a.raw.push({ x: p.x, y: p.y, t: p.t, ink: s.pointerType === 'pen' ? ink(p.pressure, p.tilt) : 1 }); a.last = p; note(p);
+    a.raw.push(record(p, a.type)); a.last = p; note(p);
     if (a.landing && landed(a)) land(a);
   }
   if (a.landing) land(a, true); else flush(a);
@@ -107,10 +110,10 @@ function landed(a) {
   return rise < LAND.STEEP || p.t - a.landing.off > LAND.MAX;
 }
 function land(a, more) {
-  const { all, lead } = a.landing, top = Math.max(...all.map(p => p.pressure));
-  engine.restore(); a.data = [...lead]; a.stroke = new Stroke(isWhite());
+  const { all } = a.landing, top = Math.max(...all.map(p => p.pressure));
+  engine.restore(); a.data = []; a.stroke = new Stroke(isWhite());
   for (const p of all) a.stroke.add({ ...p, pressure: top });
-  all.forEach((p, i) => { a.raw[i].ink = ink(top, p.tilt); });
+  all.forEach((p, i) => { a.raw[i] = record({ ...p, pressure: top }, a.type); });
   flush(a);
   if (!more) a.landing = null;
 }
@@ -118,45 +121,14 @@ function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); e
 
 paper.addEventListener('pointermove', e => {
   if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }
-  else if (e.pointerType !== 'touch') { note(read(e)); if (e.pointerType === 'pen' && !e.buttons) hover(e); }
+  else if (e.pointerType !== 'touch') note(read(e)); // the pencil window follows a hovering pen
 });
 
-/* ---- hovering --------------------------------------------------------------------------
- * A trail joins the stroke it leads into, or else the one before it, so Undo always takes
- * back something you drew and never just a trail. Trails are not graded. */
-let trail = null;
-function hover(e) {
-  if (!HOVER || !engine) return;
-  pen.seen = true;
-  if (mode === 'practice' ? Practice.graded : !$('hello').hidden) return;
-  if (e.timeStamp - pen.lifted < HOVER_WAIT) return;
-  if (trail && e.timeStamp - trail.t > 250) settle();
-  if (!trail) trail = { stroke: new Stroke(isWhite()), data: [] };
-  trail.t = e.timeStamp;
-  const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  for (const s of list.length ? list : [e]) trail.stroke.add({ ...read(s), pressure: 0 });
-  flush(trail);
-}
-function lift() { // finish the trail and hand over its marks
-  const a = trail; trail = null;
-  if (!a) return [];
-  if (a.stroke.moved > 0.5) { a.stroke.end(); flush(a); }
-  return a.data;
-}
-function settle() { // the pen went away without touching down
-  const data = join(lift()), last = page.strokes[page.strokes.length - 1];
-  if (!data.length) return;
-  if (mode === 'practice') return engine.push({ data });
-  if (last) { last.data = join([last.data, data]); store.run(o => o.put(last)); }
-  else if (page.cleared) engine.load(page.strokes); // on the way to undoing New page
-  else { const s = { id: ++page.seq, data }; engine.push(s); store.run(o => o.put(s)); buttons(); }
-}
 const join = list => {
   const out = new Float32Array(list.reduce((n, d) => n + d.length, 0));
   list.reduce((n, d) => (out.set(d, n), n + d.length), 0);
   return out;
 };
-paper.addEventListener('pointerleave', () => { if (!pen.active) settle(); });
 
 
 /* Some browsers hold back pointermove until the pen has travelled several millimetres,
@@ -182,7 +154,7 @@ function reach(a, e) {
   const seen = a.stroke.peak.pr, pressure = a.raw.length > 2 ? seen : Math.max(seen, 0.35), n = Math.max(2, Math.min(12, Math.ceil(d / 3)));
   for (let i = 1; i <= n; i++) {
     const p = { ...from, x: from.x + (e.clientX - from.x) * i / n, y: from.y + (e.clientY - from.y) * i / n, t: from.t + (e.timeStamp - from.t) * i / n, pressure };
-    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: a.type === 'pen' ? ink(p.pressure, p.tilt) : 1 });
+    a.stroke.add(p); a.raw.push(record(p, a.type));
   }
 }
 function finish(e) {
@@ -190,7 +162,7 @@ function finish(e) {
   if (!a || e.pointerId !== a.id) return;
   if (a.landing) land(a);
   if (e.type === 'pointerup') reach(a, e);
-  a.stroke.end(); flush(a); pen.active = null; pen.lifted = e.timeStamp;
+  a.stroke.end(); flush(a); pen.active = null;
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
   const s = { id: ++page.seq, data };
@@ -211,7 +183,6 @@ function buttons() {
 }
 function undo() {
   if (pen.active) return;
-  settle();
   if (page.strokes.length) { const s = engine.pop(); page.redo.push(s); store.run(o => o.delete(s.id)); }
   else if (page.cleared) {
     page.strokes = page.cleared; page.cleared = null; engine.load(page.strokes);
@@ -225,14 +196,13 @@ function redo() {
 }
 function setWhite(on) {
   if (pen.active) return;
-  settle(); white = on; pen.stale = true;
+  white = on; pen.stale = true;
   $('black').setAttribute('aria-pressed', !on); $('white').setAttribute('aria-pressed', on);
   try { localStorage.setItem('perfect-pencil-white', on ? '1' : '0'); } catch (e) {}
 }
 $('black').onclick = () => setWhite(false); $('white').onclick = () => setWhite(true);
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('clear').onclick = () => {
-  settle();
   page.cleared = page.strokes; page.strokes = []; page.redo = [];
   engine.load(page.strokes); store.run(o => o.clear()); buttons(); toast('New page. Undo brings the old one back.');
 };
@@ -265,7 +235,7 @@ function sample() { // first visit: one stroke that goes from upright to laid do
 const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 75;
   const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh(), weight: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
@@ -277,13 +247,13 @@ const Practice = (() => {
   }
   function next(same) {
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box());
-    lift(); result = null; probe = null; engine.load([]); show(); overlay();
+    result = null; probe = null; engine.load([]); show(); overlay();
   }
 
   function show(extra) {
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
-    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!target.hidden;
+    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
     $('pips').innerHTML = [0, 1, 2].map(i => `<i class="${i < s.pips ? 'on' : ''}"></i>`).join('');
     $('pips').title = `${PASS} or better three times moves you up`;
     $('ready').hidden = !!result; $('result').hidden = !result;
@@ -294,7 +264,9 @@ const Practice = (() => {
     $('letter').textContent = result.letter; $('score').textContent = `${result.score} / 100`;
     $('letter').classList.remove('pop'); void $('letter').offsetWidth; $('letter').classList.add('pop');
     $('notes').textContent = `${result.note} ${result.flowNote}`;
-    for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow]]) {
+    for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
+    $('graph-title').textContent = result.width ? 'Thickness along the line' : 'Speed through the stroke';
+    for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow], ['width', result.width ? result.width.score : 0]]) {
       $('bar-' + id).style.width = v + '%'; $('num-' + id).textContent = Math.round(v);
     }
     $('probe').textContent = ''; graph();
@@ -310,6 +282,7 @@ const Practice = (() => {
     const r = Grade.grade(raw, target);
     if (r.reject) { engine.load([]); return toast(r.reject); }
     engine.push({ data });
+    if (raw[0].lx) Drills.lean = Math.atan2(raw[raw.length >> 1].ly, raw[raw.length >> 1].lx);
     const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
     s.scores = [...s.scores, r.score].slice(-60);
     if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
@@ -331,13 +304,14 @@ const Practice = (() => {
       const [a, b] = target.axis;
       g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); dot(a, 4, GUIDE); dot(b, 4, GUIDE);
     }
-    if (target.hidden ? result : !save.hints || result) {
+    if (target.width) ribbon(g);
+    else if (target.hidden ? result : !save.hints || result) {
       g.globalAlpha = 0.75; g.beginPath(); (result ? result.target : target).path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
     }
-    if (!target.hidden && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
+    if (!target.hidden && !target.width && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
     if (!result) return;
     g.strokeStyle = RED; g.lineWidth = 1; // error hairs, up to four times life size, fainter where the mark was softer
-    result.mine.forEach((q, i) => {
+    if (!target.width) result.mine.forEach((q, i) => {
       const h = result.hits[i];
       const k = Math.max(1, Math.min(4, 48 / (h.d || 1))); // small misses are magnified, big ones speak for themselves
       if (i % 2) return;
@@ -347,7 +321,7 @@ const Practice = (() => {
     const pos = result.motion.pos;
     for (const d of result.dips) { g.globalAlpha = d.w; g.beginPath(); g.arc(pos[d.at].x, pos[d.at].y, 7 + 9 * d.loss, 0, 7); g.stroke(); }
     g.globalAlpha = 1;
-    if (probe !== null) dot(pos[probe], 6, RED);
+    if (probe !== null) dot((result.width ? result.width.at : pos)[probe], 6, RED);
   }
 
   function drawCube(g) {
@@ -363,10 +337,29 @@ const Practice = (() => {
     for (const p of t) { g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); }
   }
 
+  function ribbon(g) { // the outline of the mark you are asked to make
+    const p = target.path, n = p.length - 1, edge = side => p.map((q, i) => {
+      const a = p[Math.max(0, i - 2)], b = p[Math.min(n, i + 2)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, w = side * target.width[i] / 2;
+      return { x: q.x - (b.y - a.y) / d * w, y: q.y + (b.x - a.x) / d * w };
+    });
+    g.beginPath(); [...edge(1), ...edge(-1).reverse()].forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q.x, q.y)); g.closePath(); g.stroke();
+  }
+
+  function widthGraph(g, w, h) { // target as an area, yours as a line, the difference in red
+    const { want, got } = result.width, n = want.length - 1, floor = h - 2, top = Math.max(...want, ...got) * 1.05;
+    const x = i => i / n * w, y = v => floor - v / top * (h - 6);
+    const line = (v, start) => v.forEach((s, i) => g[i || !start ? 'lineTo' : 'moveTo'](x(i), y(s)));
+    g.beginPath(); g.moveTo(0, floor); line(want); g.lineTo(w, floor); g.closePath(); g.fillStyle = '#cfc8bb'; g.fill();
+    g.beginPath(); line(want, true); for (let i = n; i >= 0; i--) g.lineTo(x(i), y(got[i])); g.closePath(); g.globalAlpha = 0.75; g.fillStyle = RED; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); line(got, true); g.strokeStyle = LEAD; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+    if (probe !== null) { g.lineWidth = 1.5; g.beginPath(); g.moveTo(x(probe), 0); g.lineTo(x(probe), floor); g.stroke(); }
+  }
+
   function graph() {
     const c = $('speed'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
     if (!w || !result) return;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+    if (result.width) return widthGraph(g, w, h);
     const v = result.motion.speed, n = v.length - 1, floor = h - 2;
     const x = i => i / n * w, y = s => floor - s / result.motion.top * (h - 8);
     g.beginPath(); g.moveTo(0, floor); v.forEach((s, i) => g.lineTo(x(i), y(s))); g.lineTo(w, floor); g.closePath();
@@ -382,9 +375,9 @@ const Practice = (() => {
   }
   const scrub = e => {
     if (!result) return;
-    const r = $('speed').getBoundingClientRect(), v = result.motion.speed;
+    const r = $('speed').getBoundingClientRect(), v = result.width ? result.width.got : result.motion.speed;
     probe = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (v.length - 1));
-    $('probe').textContent = `${Math.round(v[probe] / result.motion.top * 100)}% of top speed`; graph(); overlay();
+    $('probe').textContent = result.width ? `${v[probe].toFixed(1)} px, target ${result.width.want[probe].toFixed(1)}` : `${Math.round(v[probe] / result.motion.top * 100)}% of top speed`; graph(); overlay();
   };
   $('speed').addEventListener('pointerdown', scrub); $('speed').addEventListener('pointermove', scrub);
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
@@ -398,7 +391,6 @@ const Practice = (() => {
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */
 function setMode(m) {
   if (pen.active) return;
-  settle();
   mode = document.body.dataset.mode = m;
   $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
   if (m === 'practice') Practice.next();

@@ -42,7 +42,7 @@ const LEAD = {
   RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
   LIGHT: 2.6,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
   FIRM: 0.6,       // the pressure that counts as a firm line; higher = everything lighter
-  FAINT: 0.03,     // the least lead a mark can leave: feather touches and hovering
+  FAINT: 0.03,     // the least lead a mark can leave: even a feather touch
   WHITE: 1.5,      // strength of the white pencil next to the black one
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough

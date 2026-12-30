@@ -10,13 +10,11 @@ The lead is a solid of revolution with a sharp tip and flaring sides, defined by
 
 Black and white pencils (press X to swap) on toned paper. Whichever went down last shows most, muddied by what is under it.
 
-On tablets that report a hovering pen, holding it just above the page leaves the faintest mark. Set `HOVER` to false in `js/app.js` to turn that off.
-
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
 ## Practice
 
-Lines, ellipses, axes, curves, and cubes, ten levels each. In Axes you get only the minor axis and choose the length; the grader compares you with the true ellipse of that length. In Cubes you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Score 75 or better three times to move up. Below 50 costs you one.
+Lines, ellipses, axes, curves, weight, and cubes, ten levels each. In Weight you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). In Axes you get only the minor axis and choose the length; the grader compares you with the true ellipse of that length. In Cubes you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Score 75 or better three times to move up. Below 50 costs you one.
 
 - **Accuracy** is the RMS distance between stroke and target, measured both ways.
 - **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.

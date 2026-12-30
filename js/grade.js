@@ -11,6 +11,9 @@
  *           that the shape of the target explains is not counted.
  *           A small part is steadiness: how far the line wobbles, in pixels.
  *
+ * WIDTH     Only in the weight drill: how thick the mark was across the direction of
+ *           travel, against how thick it should have been at that point.
+ *
  * SOFTNESS  Every mistake is weighed by how dark the mark was next to the darkest part
  *           of the same stroke. Faint loops that search for the shape cost little; a
  *           firm line in the wrong place costs in full. Drawing everything faintly
@@ -28,6 +31,8 @@ const HARSH = {
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
+  WIDTH: 0.36,    // thickness error (as a log ratio) that scores 37: 0.36 is about 1.4 times
+  WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
 const GRADES = [[95, 'S'], [88, 'A'], [75, 'B'], [62, 'C'], [50, 'D'], [0, 'F']];
@@ -43,7 +48,7 @@ function evenly(p, n) { // resample by arc length
     while (i < p.length - 1 && run + dist(p[i], p[i - 1]) < want) { run += dist(p[i], p[i - 1]); i++; }
     const seg = dist(p[i], p[i - 1]) || 1, u = Math.min(1, (want - run) / seg);
     const q = { x: p[i - 1].x + (p[i].x - p[i - 1].x) * u, y: p[i - 1].y + (p[i].y - p[i - 1].y) * u };
-    if (p[i].w !== undefined) q.w = p[i - 1].w + (p[i].w - p[i - 1].w) * u;
+    for (const f of ['w', 'a', 'b', 'lx', 'ly']) if (p[i][f] !== undefined) q[f] = p[i - 1][f] + (p[i][f] - p[i - 1][f]) * u;
     out.push(q);
   }
   return out;
@@ -139,6 +144,8 @@ function hesitations(m, goal, closed) {
 
 /* ---- marks ------------------------------------------------------------------- */
 function grade(raw, target) {
+  // a tilted lead marks beside the stylus, so with thickness in play follow the mark itself
+  if (target.width) raw = raw.map(q => ({ ...q, x: q.mx, y: q.my }));
   const total = lengthOf(raw);
   const inks = raw.map(q => (q.ink || 0) + 1e-4), darkest = [...inks].sort((a, b) => a - b)[Math.floor(inks.length * 0.95)];
   raw = raw.map((q, i) => ({ ...q, w: Math.min(1, inks[i] / darkest) ** HARSH.SOFT }));
@@ -178,9 +185,12 @@ function grade(raw, target) {
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
-  const score = Math.round(accuracy ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT));
-  return { target, score, letter: letter(score), accuracy, flow, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
-    note: diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
+  let score = accuracy ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT);
+  const width = target.width && thickness(target, mine, goal);
+  if (width) score = score ** (1 - HARSH.WIDTH_SHARE) * width.score ** HARSH.WIDTH_SHARE;
+  score = Math.round(score);
+  return { target, score, letter: letter(score), accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+    note: width && width.score < accuracy ? width.note : diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
 const ellipsePath = ({ x, y, a, b, rot }) => Array.from({ length: 181 }, (_, i) => {
@@ -283,6 +293,32 @@ function diagnose(target, mine, error) {
   }
   if (error < 1) return `Off by ${px(error)}. Nothing to correct.`;
   return faults.sort((p, q) => q[0] - p[0])[0][1];
+}
+
+/* Thickness of the mark across the direction of travel, compared along the target. */
+function thickness(target, mine, goal) {
+  const n = mine.length - 1, drawn = mine.map((q, i) => {
+    const p = mine[Math.max(0, i - 4)], r = mine[Math.min(n, i + 4)], d = dist(p, r) || 1, l = Math.hypot(q.lx, q.ly) || 1;
+    const across = (q.lx * (r.y - p.y) - q.ly * (r.x - p.x)) / d / l, along = (q.lx * (r.x - p.x) + q.ly * (r.y - p.y)) / d / l;
+    return 2 * Math.hypot(q.a * across, q.b * along);
+  });
+  const want = [], got = [], at = goal.slice(), m = goal.length - 1;
+  goal.forEach((g, i) => {
+    const u = i / m * (target.width.length - 1), k = Math.min(target.width.length - 2, u | 0);
+    want.push(target.width[k] + (target.width[k + 1] - target.width[k]) * (u - k));
+    let best = 0; for (let j = 1; j <= n; j++) if (dist(mine[j], g) < dist(mine[best], g)) best = j;
+    got.push(drawn[best]);
+  });
+  if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at]) a.reverse(); // in the order it was drawn
+  const off = want.map((v, i) => Math.log((got[i] + 2) / (v + 2))); // +2: a pixel matters less than a proportion on hairlines
+  const score = 100 * Math.exp(-((Math.sqrt(off.reduce((s, v) => s + v * v, 0) / off.length) / HARSH.WIDTH) ** 1.25));
+  let worst = 0; const run = 40; // the stretch that was furthest out
+  const mean = (a, i) => a.slice(i, i + run).reduce((s, v) => s + v, 0) / run;
+  for (let i = 0; i + run <= off.length; i += 5) if (Math.abs(mean(off, i)) > Math.abs(mean(off, worst))) worst = i;
+  const where = worst < 60 ? 'near the start' : worst > 140 ? 'near the end' : 'in the middle', px = v => v < 10 ? v.toFixed(1) : Math.round(v);
+  const thin = mean(off, worst) < 0;
+  return { score, want, got, at,
+    note: score > 92 ? 'Thickness is spot on.' : `Too ${thin ? 'thin' : 'thick'} ${where}: ${px(mean(got, worst))} px, not ${px(mean(want, worst))}. ${thin ? 'Tilt more' : 'More upright'} there.` };
 }
 
 function flowNote(all, m, wobble, steady) {

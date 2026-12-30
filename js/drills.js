@@ -90,6 +90,24 @@ const DRILLS = {
       return { path, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
     },
   },
+  weight: {
+    name: 'Weight', how: 'Fill the ribbon in one stroke. Tilt for thick, upright for thin.',
+    make(level, box) {
+      const pad = 16, inner = { x: box.x + pad, y: box.y + pad, w: box.w - 2 * pad, h: box.h - 2 * pad };
+      let path;
+      if (level < 4) { // lines, mostly across the way the pencil leans, where tilt shows most
+        const L = Math.min(inner.w, inner.h * 1.4) * (0.55 + 0.08 * level), t = Drills.lean + Math.PI / 2 + rand(-0.25, 0.25) * level;
+        path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), inner).path;
+      } else path = DRILLS.curve.make(level - 3, inner).path;
+      const knots = level < 3 ? 2 : level < 6 ? 3 : level < 8 ? 4 : 5, first = pick([0, 1]);
+      const w = Array.from({ length: knots }, (_, i) => (i + first) % 2 ? rand(0.75, 1) * (14 + 0.9 * level) : rand(2.5, 4));
+      const width = path.map((_, i) => {
+        const u = i / 240 * (knots - 1), k = Math.min(knots - 2, u | 0), e = (1 - Math.cos((u - k) * Math.PI)) / 2;
+        return w[k] + (w[k + 1] - w[k]) * e;
+      });
+      return { path, width, slack: 2, hints: [] };
+    },
+  },
   cube: {
     name: 'Cubes', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
     make(level, box) {
@@ -109,5 +127,5 @@ function make(kind, level, box) {
   return { kind, ...t, length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
-root.Drills = { DRILLS, make };
+root.Drills = { DRILLS, make, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);
