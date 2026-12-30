@@ -40,11 +40,11 @@ const LEAD = {
   MAX_TILT: 62 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // how much lead a pass leaves
   TONE: 1.35,      // how dark a given amount of lead looks
-  RESIST: 1.6,      // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
-  LIGHT: 1.8,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
-  FIRM: 0.9,       // the pressure that counts as a firm line; higher = everything lighter
-  HARD: 0.8,       // extra lead when you really bear down, above 60% pressure
-  FAINT: 0.03,     // the least lead a mark can leave: even a feather touch
+  RESIST: 1.9,      // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
+  LIGHT: 2.1,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
+  FIRM: 1.0,       // the pressure that counts as a firm line; higher = everything lighter
+  HARD: 1.2,       // extra lead when you really bear down, above 70% pressure
+  FAINT: 0.02,     // the least lead a mark can leave: even a feather touch
   WHITE: 1.5,      // strength of the white pencil next to the black one
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
@@ -89,7 +89,7 @@ function contact(tilt, pressure) {
 }
 
 const push = pressure => LEAD.FAINT + 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT)
-  + LEAD.HARD * Math.pow(Math.max(0, pressure - 0.6) / 0.4, 2);
+  + LEAD.HARD * Math.pow(Math.max(0, pressure - 0.7) / 0.3, 2);
 /* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
 function ink(pressure, tilt) {
   const k = contact(tilt, pressure);
@@ -222,10 +222,11 @@ void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`
 const PAGE_FS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
 void main(){ vec2 lead=texture(ink,uv).rg; float all=lead.r+lead.g, m=-log(max(1.-all,.0005))*layer.x, k=layer.y-1.;
-  float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
+  float top=7.6*layer.x, d=k<.01?1.-exp(-m):(1.-pow(1.+k*m,-1./k))/(1.-pow(1.+k*top,-1./k)), h= // the most a spot can hold is full black
+    texture(grain,uv*page*2./${GRAIN}.).r;
   vec3 paper=${glsl(PAPER)}+(h-.5)*.006;
   float black=pow(clamp(lead.r/max(all,1e-5),0.,1.),.6); // graphite muddies white more than white hides it
-  o=vec4(mix(paper,mix(${glsl(WHITE)},${glsl(BLACK)},black),min(1.,d*1.03)),1); }`;
+  o=vec4(mix(paper,mix(${glsl(WHITE)},${glsl(BLACK)},black),min(1.,d)),1); }`;
 
 class Engine {
   constructor(canvas) {
