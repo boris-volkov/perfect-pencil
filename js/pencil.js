@@ -17,6 +17,10 @@
  * down, so ordinary blending adds up m exactly. The page shader turns m into darkness d
  * by dd/dm = (1 - d)^RESIST: every layer adds less the darker the spot already is.
  *
+ * BLACK AND WHITE. Two channels hold the two leads. A new stamp covers the other lead by
+ * the same share of paper it covers, so the last one down shows most, muddied by what is
+ * under it. White stamps are stored with a negative flow.
+ *
  * All lengths are CSS pixels. Tilt is radians from vertical.
  */
 (function (root) {
@@ -39,10 +43,11 @@ const LEAD = {
   LIGHT: 2.6,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
   FIRM: 0.6,       // the pressure that counts as a firm line; higher = everything lighter
   FAINT: 0.03,     // the least lead a mark can leave: feather touches and hovering
+  WHITE: 1.5,      // strength of the white pencil next to the black one
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
-const PAPER = [243, 236, 221]; // red, green, blue, 0..255
+const PAPER = [186, 178, 165]; // red, green, blue, 0..255
 const radius = t => { // both take the slope t, negative on the far side
   const u = Math.abs(t), n = LEAD.FLARE;
   return Math.sign(t) * (LEAD.TIP * u + LEAD.BODY * u * u / 2 + LEAD.SIDE * Math.pow(u, n + 1) / (n + 1));
@@ -89,7 +94,7 @@ function ink(pressure, tilt) {
 const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 
 class Stroke {
-  constructor() { this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; }
+  constructor(white) { this.white = white; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; }
 
   add(p) { // {x, y, pressure, tilt, az}
     const last = this.prev;
@@ -139,10 +144,10 @@ class Stroke {
 
   stamp(q, ext, fixed, step) {
     const spread = Math.pow(q.a * q.b, 0.2);              // same force, more area: lighter
-    const force = push(q.pr);
+    const force = push(q.pr) * (this.white ? LEAD.WHITE : 1);
     const flow = 1 - Math.exp(-LEAD.DARK * force / spread * (fixed ? 1 : step / (2 * ext)));
     const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
-    this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), flow, bite);
+    this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), this.white ? -flow : flow, bite);
   }
 
   take() { const o = new Float32Array(this.out); this.out = []; return o; }
@@ -184,17 +189,18 @@ void main(){ vec2 q=v/r; float p=length(q), g=max(length(q/r),1e-4);
   float cover=clamp(.5-(p-1.)*p/g*dpr,0.,1.);
   float body=mix(.45,1.,sqrt(max(0.,1.-p*p)));
   float h=texture(grain,at*2./${GRAIN}.).r, t=1.-fb.y;
-  float d=fb.x*cover*body*mix(1.,smoothstep(t-.6,t+.6,h),tooth);
-  o=vec4(d); }`;
+  float d=abs(fb.x)*cover*body*mix(1.,smoothstep(t-.6,t+.6,h),tooth);
+  o=fb.x<0.?vec4(0.,d,0.,d):vec4(d,0.,0.,d); }`;
 const PAGE_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 uv;
 void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`;
 const PAGE_FS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
-void main(){ float m=-log(max(1.-texture(ink,uv).r,.0005))*layer.x, k=layer.y-1.;
+void main(){ vec2 lead=texture(ink,uv).rg; float all=lead.r+lead.g, m=-log(max(1.-all,.0005))*layer.x, k=layer.y-1.;
   float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
   vec3 paper=vec3(${PAPER.map(v => (v / 255).toFixed(4))})+(h-.5)*.006;
-  o=vec4(mix(paper,vec3(.115,.112,.12),d*.98),1); }`;
+  float black=pow(clamp(lead.r/max(all,1e-5),0.,1.),.6); // graphite muddies white more than white hides it
+  o=vec4(mix(paper,mix(vec3(.985,.98,.965),vec3(.115,.112,.12),black),d*.98),1); }`;
 
 class Engine {
   constructor(canvas) {
@@ -247,7 +253,7 @@ class Engine {
   target() {
     const gl = this.gl, tex = gl.createTexture(), fb = gl.createFramebuffer();
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, this.half ? gl.R16F : gl.R8, this.W, this.H);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, this.half ? gl.RG16F : gl.RG8, this.W, this.H);
     for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST);
     for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -275,7 +281,7 @@ class Engine {
     gl.uniform1f(this.stampProg.u('dpr'), this.dpr); gl.uniform1i(this.stampProg.u('grain'), 1);
     gl.uniform1f(this.stampProg.u('tooth'), LEAD.TOOTH);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); // adds up lead, see LAYERING
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // adds up lead, see LAYERING
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / N);
     gl.disable(gl.BLEND); this.dirty = true;
   }
@@ -325,7 +331,8 @@ class Engine {
 }
 
 /* ---- profile window ------------------------------------------------------ */
-function drawTip(canvas, tilt, pressure) {
+function drawTip(canvas, tilt, pressure, white) {
+  const [body, shine] = white ? ['#e9e5dc', '#ffffff'] : ['#2b2a2e', '#56555c'];
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
@@ -348,22 +355,22 @@ function drawTip(canvas, tilt, pressure) {
   shape([[-R, zR], [R, zR], [R2, z2], [-R2, z2]], '#e3b98a');
   shape([[R * 0.35, zR], [R, zR], [R2, z2], [R2 * 0.35, z2]], '#c3925f');
   const side = (a, b) => Array.from({ length: 49 }, (_, i) => on(TMAX * (a + (b - a) * i / 48)));
-  shape(side(-1, 1), '#2b2a2e');
-  shape([...side(-0.88, -0.1), [-R * 0.35, zR]], '#56555c');
+  shape(side(-1, 1), body);
+  shape([...side(-0.88, -0.1), [-R * 0.35, zR]], shine);
   // the part of the curve that is touching
   g.beginPath();
   for (let i = 0; i <= 24; i++) g[i ? 'lineTo' : 'moveTo'](...at(...on(k.t1 + (k.t2 - k.t1) * i / 24)));
   g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
   // the same patch from above, directly below
   const cx = ox + S * k.c, cy = floor + (h - floor) / 2;
-  g.fillStyle = '#2b2a2e';
+  g.fillStyle = body;
   g.beginPath(); g.ellipse(cx, cy, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(200,35,44,.55)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.strokeStyle = 'rgba(160,15,25,.7)'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath();
   for (const e of [-1, 1]) { g.moveTo(cx + e * k.a * S, floor + 1); g.lineTo(cx + e * k.a * S, cy); }
   g.stroke(); g.setLineDash([]);
   if (Math.abs(S - 1) < 0.05) { // the pencil and its mark are drawn as big as on the page
-    g.fillStyle = '#5d5b63'; g.font = '500 13px Barlow, system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('actual size', w - 10, h - 4);
+    g.fillStyle = '#232226'; g.font = '500 13px Barlow, system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('actual size', w - 10, h - 4);
   }
   return k;
 }

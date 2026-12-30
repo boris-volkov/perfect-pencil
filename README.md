@@ -8,6 +8,8 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.h
 
 The lead is a solid of revolution with a sharp tip and flaring sides, defined by how fast the touching point travels up the side as you lean. The paper is slightly soft, which is why a pencil this slim can leave such a wide mark. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
 
+Black and white pencils (press X to swap) on toned paper. Whichever went down last shows most, muddied by what is under it.
+
 On tablets that report a hovering pen, holding it just above the page leaves the faintest mark. Set `HOVER` to false in `js/app.js` to turn that off.
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.

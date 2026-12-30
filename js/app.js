@@ -4,9 +4,11 @@
 const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
-const RED = '#c8232c', GUIDE = '#2f9fc4', LEAD = '#232226';
+const RED = '#b8141e', GUIDE = '#0d6388', LEAD = '#232226';
 const HOVER = true; // a pen held just above the page leaves the faintest mark
-let engine, mode = 'draw';
+let engine, mode = 'draw', white = false;
+try { white = localStorage.getItem('perfect-pencil-white') === '1'; } catch (e) {}
+const isWhite = () => white && mode === 'draw'; // practice is graded in black
 document.documentElement.style.setProperty('--paper', `rgb(${Pencil.PAPER})`);
 
 const toast = text => {
@@ -72,7 +74,7 @@ paper.addEventListener('pointerdown', e => {
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
   const lead = lift(); // the hover that led here belongs to this stroke
-  pen.active = { id: e.pointerId, stroke: new Stroke(), raw: [], data: lead, run: 0, v: 0, last: null };
+  pen.active = { id: e.pointerId, stroke: new Stroke(isWhite()), raw: [], data: lead, run: 0, v: 0, last: null };
   feed(e);
 });
 
@@ -101,7 +103,7 @@ function hover(e) {
   pen.seen = true;
   if (mode === 'practice' ? Practice.graded : !$('hello').hidden) return;
   if (trail && e.timeStamp - trail.t > 250) settle();
-  if (!trail) trail = { stroke: new Stroke(), data: [] };
+  if (!trail) trail = { stroke: new Stroke(isWhite()), data: [] };
   trail.t = e.timeStamp;
   const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const s of list.length ? list : [e]) trail.stroke.add({ ...read(s), pressure: 0 });
@@ -164,6 +166,13 @@ function redo() {
   const s = !pen.active && page.redo.pop();
   if (s) { engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
 }
+function setWhite(on) {
+  if (pen.active) return;
+  settle(); white = on; pen.stale = true;
+  $('black').setAttribute('aria-pressed', !on); $('white').setAttribute('aria-pressed', on);
+  try { localStorage.setItem('perfect-pencil-white', on ? '1' : '0'); } catch (e) {}
+}
+$('black').onclick = () => setWhite(false); $('white').onclick = () => setWhite(true);
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('clear').onclick = () => {
   settle();
@@ -287,7 +296,7 @@ const Practice = (() => {
   function drawCube(g) {
     const poly = f => { g.beginPath(); f.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.closePath(); };
     const [face] = target.faces;
-    poly(face); g.fillStyle = 'rgba(169,220,236,.45)'; g.fill();
+    poly(face); g.fillStyle = 'rgba(214,240,248,.5)'; g.fill();
     g.lineJoin = 'round'; for (const f of target.faces) { poly(f); g.stroke(); }
     if (!result) return; // the construction: diagonals find the centre, the circle touches each edge's true middle
     g.save(); g.lineWidth = 1; g.globalAlpha = 0.6; g.setLineDash([4, 4]); g.beginPath();
@@ -344,6 +353,7 @@ $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () 
 addEventListener('keydown', e => {
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  if (mode === 'draw' && e.key.toLowerCase() === 'x' && !e.ctrlKey && !e.metaKey && engine) setWhite(!white);
   if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); Practice.next(); }
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) Practice.next(true);
@@ -362,7 +372,7 @@ addEventListener('resize', () => {
 function frame() {
   if (engine.dirty) engine.draw();
   if (pen.stale) {
-    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure);
+    pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure, isWhite());
     const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
     $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
     $('press').textContent = pen.pressure ? `${Math.max(1, Math.round(pen.pressure * 100))}% pressure` : 'hovering';
@@ -372,7 +382,7 @@ function frame() {
 }
 
 try {
-  engine = new Engine(paper); buttons(); engine.load([sample()]); openStore(); frame();
+  engine = new Engine(paper); setWhite(white); buttons(); engine.load([sample()]); openStore(); frame();
 } catch (e) {
   $('hello').textContent = 'This browser cannot run the pencil. It needs WebGL2: try a current Safari, Chrome, Edge or Firefox.';
   console.error(e);
