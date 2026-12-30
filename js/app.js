@@ -257,7 +257,7 @@ paper.addEventListener('touchmove', e => {
 }, { passive: true });
 function reach(a, e) {
   const from = a.last, d = Math.hypot(e.clientX - from.x, e.clientY - from.y);
-  if (a.moves || a.stroke.moved > 1 || d < 0.5 || d > SLOP) return;
+  if (a.moves || Math.hypot(from.x - a.raw[0].x, from.y - a.raw[0].y) > 1 || d < 0.5 || d > SLOP) return;
   // with nothing but the landing to go by, its pressure is still near zero: assume a light hand
   const seen = a.stroke.peak.pr, pressure = a.raw.length > 2 ? seen : Math.max(seen, 0.35), n = Math.max(2, Math.min(12, Math.ceil(d / 3)));
   for (let i = 1; i <= n; i++) {

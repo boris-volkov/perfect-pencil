@@ -109,6 +109,8 @@ const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 
 const hold = q => 0.5 * Math.min(1, 5 / q.a); // passes left by resting, see rest()
 
+const LEASH = 2.5 * Math.PI / 180;
+
 class Stroke {
   constructor(pencil = 0) { this.pencil = pencil; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; this.rested = 0; this.peak = null; }
 
@@ -121,12 +123,16 @@ class Stroke {
       pr = last.pr + (pr - last.pr) * lag(5);
     }
     this.t = p.t;
-    const tilt = Math.hypot(tx, ty), az = Math.atan2(ty, tx);
+    const tilt = Math.hypot(tx, ty);
     const k = contact(tilt, pr);
-    // The lead is drawn many times life size, so its true contact point would sit far
-    // from the stylus. Start the patch at the stylus tip and let it grow under the barrel.
-    const off = Math.max(0, k.a - k.b);
-    const q = { x: p.x, y: p.y, tx, ty, pr, a: k.a, b: k.b, ox: off * Math.cos(az), oy: off * Math.sin(az) };
+    // Where the patch sits. It starts at the stylus tip and reaches out under the barrel, so
+    // it moves when the lean does, even with the tip still: that is how twirling the pencil
+    // on one spot grinds out a dot. Sensor jitter must not do the same, so the lean used here
+    // is dragged along on a short leash and ignores anything smaller.
+    const L = this.lean || (this.lean = { x: tx, y: ty }), pull = Math.hypot(tx - L.x, ty - L.y);
+    if (pull > LEASH) { L.x += (tx - L.x) * (1 - LEASH / pull); L.y += (ty - L.y) * (1 - LEASH / pull); }
+    const lt = Math.hypot(L.x, L.y), h = contact(lt, 0.5), off = Math.max(0, h.a - h.b) / (lt || 1);
+    const q = { x: p.x + off * L.x, y: p.y + off * L.y, tx, ty, pr, a: k.a, b: k.b };
     if (!this.peak || q.pr >= this.peak.pr) this.peak = q;
     this.rest(q);
     if (!last) { this.prev = this.mid = q; return; }
@@ -161,7 +167,7 @@ class Stroke {
     let at = this.carry;
     while (at < len) {
       const t = at / len, q = {};
-      for (const f of ['x', 'y', 'tx', 'ty', 'pr', 'a', 'b', 'ox', 'oy']) q[f] = mix(t, f);
+      for (const f of ['x', 'y', 'tx', 'ty', 'pr', 'a', 'b']) q[f] = mix(t, f);
       const dx = (1 - t) * (p1.x - p0.x) + t * (p2.x - p1.x);
       const dy = (1 - t) * (p1.y - p0.y) + t * (p2.y - p1.y);
       const ang = Math.atan2(q.ty, q.tx), dir = Math.atan2(dy, dx) - ang;
@@ -180,7 +186,7 @@ class Stroke {
     const force = push(q.pr) * PENCILS[this.pencil].strength;
     const flow = 1 - Math.exp(-LEAD.DARK * force / spread * passes);
     const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
-    this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), this.pencil === WHITE ? -flow : flow + 2 * this.pencil, bite);
+    this.out.push(q.x, q.y, q.a, q.b, Math.atan2(q.ty, q.tx), this.pencil === WHITE ? -flow : flow + 2 * this.pencil, bite);
   }
 
   take() { const o = new Float32Array(this.out); this.out = []; return o; }
