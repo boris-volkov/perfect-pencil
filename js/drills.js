@@ -82,8 +82,17 @@ function ribbon(level, path, even) {
     const a = path[Math.max(0, i - 3)], b = path[Math.min(240, i + 3)], t = Math.atan2(b.y - a.y, b.x - a.x) - Drills.lean;
     width[i] = Math.min(width[i], 2 * Math.hypot(k.a * Math.sin(t), k.b * Math.cos(t)));
   });
+  // Ease into and out of such narrow spots instead of pinching.
+  for (let i = 1; i < 241; i++) width[i] = Math.min(width[i], width[i - 1] + 0.12);
+  for (let i = 239; i >= 0; i--) width[i] = Math.min(width[i], width[i + 1] + 0.12);
+  const hard = width.slice();
+  width.forEach((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - 8); j <= Math.min(240, i + 8); j++) { t += hard[j]; n++; } width[i] = t / n; });
+  if (even) width.fill(Math.min(...width)); // where a curve runs along the lean, all of it has to fit
   return { path, width, slack: 1.3, hints: [] };
 }
+
+/* Levels 1 to 3 hold a single width, from a wider choice each time; then the swells begin. */
+const weighted = (level, path) => level < 4 ? ribbon(level, path, rand(5, 8 + 4 * level)) : ribbon(level - 3, path);
 
 const DRILLS = {
   line: {
@@ -130,15 +139,15 @@ const DRILLS = {
       const b = inset(box, 16), L = Math.min(b.w, b.h * 1.4) * Math.min(0.95, 0.2 + 0.1 * level);
       const t = heading(dir);
       const path = place(Array.from({ length: 241 }, (_, i) => ({ x: L * i / 240 * Math.cos(t), y: L * i / 240 * Math.sin(t) })), b).path;
-      // levels 1 to 3 hold a single width, from a wider choice each time; then the swells begin
-      return level < 4 ? ribbon(level, path, rand(5, 8 + 4 * level)) : ribbon(level - 3, path);
+      return weighted(level, path);
     },
   },
   weightcurve: {
     name: 'Weighted curves', how: 'Fill the ribbon in one stroke. Your mark is widest when you draw across the way the pencil leans.',
     make(level, box, dir) {
       const b = inset(box, 16);
-      return ribbon(level, place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level), dir), b).path);
+      const path = place(wave(level, (b.w + b.h) * (0.15 + 0.035 * level), dir), b).path;
+      return weighted(level, path);
     },
   },
   cube: {
