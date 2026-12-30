@@ -39,17 +39,18 @@ const LEAD = {
   POINT: 0.22,     // share of that depth when upright, so the point stays fine
   MAX_TILT: 62 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // how much lead a pass leaves
-  TONE: 1.5,       // how dark a given amount of lead looks
-  RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
+  TONE: 1.35,      // how dark a given amount of lead looks
+  RESIST: 1.6,      // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
   LIGHT: 1.8,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
   FIRM: 0.9,       // the pressure that counts as a firm line; higher = everything lighter
+  HARD: 0.8,       // extra lead when you really bear down, above 60% pressure
   FAINT: 0.03,     // the least lead a mark can leave: even a feather touch
   WHITE: 1.5,      // strength of the white pencil next to the black one
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
-const BLACK = [27, 28, 31];    // barely cool, so it stands out from the warm paper instead of turning sepia
+const BLACK = [22, 23, 26];    // barely cool, so it stands out from the warm paper instead of turning sepia
 const WHITE = [251, 248, 241];
 const glsl = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`;
 const radius = t => { // both take the slope t, negative on the far side
@@ -87,7 +88,8 @@ function contact(tilt, pressure) {
   return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, t1, t2, sink: limit };
 }
 
-const push = pressure => LEAD.FAINT + 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT);
+const push = pressure => LEAD.FAINT + 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT)
+  + LEAD.HARD * Math.pow(Math.max(0, pressure - 0.6) / 0.4, 2);
 /* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
 function ink(pressure, tilt) {
   const k = contact(tilt, pressure);
@@ -223,7 +225,7 @@ void main(){ vec2 lead=texture(ink,uv).rg; float all=lead.r+lead.g, m=-log(max(1
   float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
   vec3 paper=${glsl(PAPER)}+(h-.5)*.006;
   float black=pow(clamp(lead.r/max(all,1e-5),0.,1.),.6); // graphite muddies white more than white hides it
-  o=vec4(mix(paper,mix(${glsl(WHITE)},${glsl(BLACK)},black),d*.98),1); }`;
+  o=vec4(mix(paper,mix(${glsl(WHITE)},${glsl(BLACK)},black),min(1.,d*1.03)),1); }`;
 
 class Engine {
   constructor(canvas) {
