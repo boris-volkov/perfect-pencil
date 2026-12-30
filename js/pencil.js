@@ -24,13 +24,14 @@
 
 /* ---- tune the feel here ------------------------------------------------ */
 const LEAD = {
-  TIP: 0.03,       // roundness of the very point: smaller = sharper
-  BODY: 10.6,      // widening from upright to about 40 degrees
-  SIDE: 18.3,      // widening when laid down, 45 degrees and up
-  FLARE: 5.45,     // how suddenly that takes off
-  RMAX: 230,       // radius of the whole lead
-  DEPTH: 0.25,     // how far the lead sinks in at medium pressure
-  POINT: 0.4,      // share of that depth when upright, so the point stays fine
+  TIP: 0.02,       // roundness of the very point: smaller = sharper
+  BODY: 1.5,       // widening from upright to about 40 degrees
+  SIDE: 6.06,      // widening when laid down, 45 degrees and up
+  FLARE: 5.02,     // how suddenly that takes off
+  RMAX: 84,        // radius of the whole lead
+  DEPTH: 1,        // how far the paper gives at medium pressure. Mark size goes with lead
+                   // radius times this, so softer paper allows a slimmer pencil
+  POINT: 0.22,     // share of that depth when upright, so the point stays fine
   MAX_TILT: 62 * Math.PI / 180, // leaning further rests here, on the widest part
   DARK: 2.3,       // how much lead a pass leaves
   TONE: 1.5,       // how dark a given amount of lead looks
@@ -328,7 +329,7 @@ function drawTip(canvas, tilt, pressure) {
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const g = canvas.getContext('2d'), S = w / 520, th = Math.min(tilt, LEAD.MAX_TILT);
+  const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT);
   const k = contact(th, pressure), s = Math.sin(th), c = Math.cos(th);
   const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
   g.setTransform(d, 0, 0, d, 0, 0);
@@ -361,6 +362,9 @@ function drawTip(canvas, tilt, pressure) {
   g.beginPath();
   for (const e of [-1, 1]) { g.moveTo(cx + e * k.a * S, floor + 1); g.lineTo(cx + e * k.a * S, cy); }
   g.stroke(); g.setLineDash([]);
+  if (Math.abs(S - 1) < 0.05) { // the pencil and its mark are drawn as big as on the page
+    g.fillStyle = '#5d5b63'; g.font = '500 13px Barlow, system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('actual size', w - 10, h - 4);
+  }
   return k;
 }
 
