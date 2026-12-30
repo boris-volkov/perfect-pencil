@@ -1,4 +1,4 @@
-/* Blackletter. A tilted lead is long one way and narrow the other, like the edge of a broad pen,
+/* Broad-pen lettering. A tilted lead is long one way and narrow the other, like the edge of a broad pen,
  * so its strokes go thick and thin by themselves as they change direction.
  *
  * GRADING compares areas. Every spot of the letter that is bare and every spot of lead outside
@@ -15,7 +15,7 @@ const LETTERS = {
   SOLID: 0.5,   // lead this dark next to your darkest covers the page
   FLOW: 0.2,    // flow's share of the total
 };
-const FAMILY = 'Perfect Pencil Blackletter';
+const FAMILY = 'Perfect Pencil Letters';
 const EM = [0, 200, 180, 160, 180, 160, 160, 145, 145, 130, 115]; // letter size by level, px
 const WORDS = [ // by the strokes they are made of: straight, round, slanted
   { one: 'i l m n u r t', two: 'in il un nu ti mu lu im rt', few: 'mint unit turn until null lint', word: 'minimum trillium tumult' },
@@ -28,7 +28,7 @@ const font = em => `${em}px "${FAMILY}"`;
 const ready = (async () => {
   if (typeof document === 'undefined') return false;
   try {
-    const face = new FontFace(FAMILY, Uint8Array.from(atob(window.BLACKLETTER), c => c.charCodeAt(0)).buffer);
+    const face = new FontFace(FAMILY, Uint8Array.from(atob(window.LETTERFONT), c => c.charCodeAt(0)).buffer);
     document.fonts.add(await face.load()); return true;
   } catch (e) { return false; }
 })();
@@ -96,16 +96,16 @@ function grade(strokes, t, dark) {
   const flow = long ? flowed / long : 100, score = Math.round(accuracy ** (1 - L.FLOW) * flow ** L.FLOW);
   const a = -(1 - L.FLOW) * Math.log(Math.max(0.5, accuracy) / 100), f = -L.FLOW * Math.log(Math.max(0.5, flow) / 100), all = a + f || 1;
   const share = v => `${Math.round(v / area * 100)}%`, at = (x, y, v) => place(x / v - M, y / v - M, t.w, t.h);
-  const note = bare + spill < 0.04 * area ? 'Clean, inside and out.' : bare > spill ? `${share(plainBare)} of the letter is bare, mostly ${at(bx, by, bare)}.` : `Lead outside the outline, ${share(plainSpill)} of the letter\u2019s size, mostly ${at(sx, sy, spill)}.`;
+  const note = bare + spill < 0.04 * area ? 'Clean, inside and out.' : bare > spill ? `${share(plainBare)} of the letter is bare, mostly ${at(bx, by, bare)}.` : `Lead outside the letter, ${share(plainSpill)} of the letter\u2019s size, mostly ${at(sx, sy, spill)}.`;
   return { sheet: true, score, accuracy, flow, note, wrong: { data: wrong, x: x0, y: y0, w, h }, bare: plainBare / area, spill: plainSpill / area,
     cost: { lost: { accuracy: (100 - score) * a / all, flow: (100 - score) * f / all, thickness: 0 } },
     flowNote: !count ? '' : stops ? `${stops} hesitation${stops > 1 ? 's' : ''} in ${count} stroke${count > 1 ? 's' : ''}.` : 'No hesitations.' };
 }
 
-function draw(g, t, color) { // the outline, between its writing lines
-  g.save(); g.strokeStyle = color; g.lineWidth = 1; g.globalAlpha = 0.35;
+function draw(g, t, color) { // a pale letter to write over, between its writing lines
+  g.save(); g.strokeStyle = g.fillStyle = color; g.lineWidth = 1; g.globalAlpha = 0.35;
   for (const y of [t.y, t.y - t.xHeight]) { g.beginPath(); g.moveTo(t.left - 30, y); g.lineTo(t.left + t.w + 30, y); g.stroke(); }
-  g.globalAlpha = 0.9; g.lineWidth = 1.5; g.lineJoin = 'round'; g.font = font(t.em); g.strokeText(t.text, t.x, t.y); g.restore();
+  g.globalAlpha = 0.22; g.font = font(t.em); g.fillText(t.text, t.x, t.y); g.restore();
 }
 function drawWrong(g, r) { // lead outside in red, bare spots in blue
   const { data, x, y, w, h } = r.wrong, c = pad(); c.canvas.width = w; c.canvas.height = h;

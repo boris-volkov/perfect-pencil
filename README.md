@@ -41,9 +41,9 @@ Each stroke is matched to the edge it fits, and each edge is graded like a line.
 
 ### Letters
 
-Blackletter, from single letters to words, in an outline to fill with as many strokes as you like. A tilted lead makes a mark that is long one way and narrow the other, like the edge of a broad pen, so a steady tilt gives thick and thin strokes by direction. The grade compares areas: bare spots inside and lead outside, counting more the further they are from the outline. See `LETTERS` at the top of `js/letters.js`.
+Broad-pen lettering, from single letters to words: a pale letter to write over with as many strokes as you like. A tilted lead makes a mark that is long one way and narrow the other, like the edge of a broad pen, so a steady tilt gives thick and thin strokes by direction. The grade compares areas: bare spots inside and lead outside, counting more the further they are from the edge of the letter. See `LETTERS` at the top of `js/letters.js`.
 
-The letterforms are UnifrakturMaguntia, by j. 'mach' wust and others after Peter Wiegel, under the SIL Open Font License (`fonts/UnifrakturMaguntia-OFL.txt`). `js/blackletter.js` holds the same font file as text, so the app works offline and straight from a folder.
+The letterforms are Fondamento, by Brian J. Bonislawsky (Astigmatic), under the SIL Open Font License (`fonts/Fondamento-OFL.txt`). `js/letterfont.js` holds the same font file as text, so the app works offline and straight from a folder.
 
 After a grade, just draw to try the same target again, or press Next for a new one.
 

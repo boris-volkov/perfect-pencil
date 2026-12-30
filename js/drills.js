@@ -190,12 +190,12 @@ const DRILLS = {
         faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
     },
   },
-  letter: { // blackletter, see letters.js
+  letter: { // broad-pen lettering, see letters.js
     name: 'Letters', how: '',
     make(level, box, want) {
       const t = Letters.make(level, want, box), corners = [{ x: t.left, y: t.top }, { x: t.left + t.w, y: t.top }, { x: t.left + t.w, y: t.top + t.h }, { x: t.left, y: t.top + t.h }];
       return { letters: t, sheet: true, hidden: true, corners, path: corners, bins: want.slice(), hints: [],
-        how: 'Fill the outline. Hold one steady tilt and let the direction of the stroke make it thick or thin. True blackletter leans the pencil ↗ or ↙.' };
+        how: 'Write over the pale letter. Hold one steady tilt and let the direction of the stroke make it thick or thin. These letters were made by a pen leaning ↗ or ↙.' };
     },
   },
   box: { // graded when you press Done, see sketch.js
