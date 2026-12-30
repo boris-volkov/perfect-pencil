@@ -37,6 +37,7 @@ const LEAD = {
   RESIST: 2,       // how much dark areas resist getting darker: 1 = not at all, 3 = a lot
   LIGHT: 2.6,      // how faint a light touch is: 1 = in step with pressure, higher = fainter
   FIRM: 0.6,       // the pressure that counts as a firm line; higher = everything lighter
+  FAINT: 0.03,     // the least lead a mark can leave: feather touches and hovering
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
@@ -75,7 +76,7 @@ function contact(tilt, pressure) {
   return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, t1, t2, sink: limit };
 }
 
-const push = pressure => 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT);
+const push = pressure => LEAD.FAINT + 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT);
 /* How dark a line comes out, 0..1. The grader weighs mistakes with this. */
 function ink(pressure, tilt) {
   const k = contact(tilt, pressure);
@@ -110,7 +111,7 @@ class Stroke {
 
   end() {
     if (!this.prev) return;
-    if (this.moved < 0.5) this.stamp(this.prev, 0, 0.9);
+    if (this.moved < 0.5) this.stamp(this.prev, 0, true); // a tap leaves a dot
     else this.curve(this.mid, this.prev, this.prev);
   }
 
@@ -137,7 +138,7 @@ class Stroke {
   stamp(q, ext, fixed, step) {
     const spread = Math.pow(q.a * q.b, 0.2);              // same force, more area: lighter
     const force = push(q.pr);
-    const flow = fixed || 1 - Math.exp(-LEAD.DARK * force / spread * step / (2 * ext));
+    const flow = 1 - Math.exp(-LEAD.DARK * force / spread * (fixed ? 1 : step / (2 * ext)));
     const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
     this.out.push(q.x + q.ox, q.y + q.oy, q.a, q.b, Math.atan2(q.ty, q.tx), flow, bite);
   }

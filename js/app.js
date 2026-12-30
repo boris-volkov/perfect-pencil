@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#c8232c', GUIDE = '#2f9fc4', LEAD = '#232226';
+const HOVER = true; // a pen held just above the page leaves the faintest mark
 let engine, mode = 'draw';
 
 const toast = text => {
@@ -58,7 +59,7 @@ function read(e) { // one pointer sample -> what the pencil needs
   return p;
 }
 
-const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure || pen.pressure; pen.stale = true; };
+const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; pen.stale = true; };
 
 paper.addEventListener('pointerdown', e => {
   if (pen.active || e.button > 0) return;
@@ -69,7 +70,8 @@ paper.addEventListener('pointerdown', e => {
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
-  pen.active = { id: e.pointerId, stroke: new Stroke(), raw: [], data: [], run: 0, v: 0, last: null };
+  const lead = lift(); // the hover that led here belongs to this stroke
+  pen.active = { id: e.pointerId, stroke: new Stroke(), raw: [], data: lead, run: 0, v: 0, last: null };
   feed(e);
 });
 
@@ -86,14 +88,50 @@ function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); e
 
 paper.addEventListener('pointermove', e => {
   if (pen.active) { if (e.pointerId === pen.active.id) feed(e); }
-  else if (e.pointerType !== 'touch') note(read(e));
+  else if (e.pointerType !== 'touch') { note(read(e)); if (e.pointerType === 'pen' && !e.buttons) hover(e); }
 });
+
+/* ---- hovering --------------------------------------------------------------------------
+ * A trail joins the stroke it leads into, or else the one before it, so Undo always takes
+ * back something you drew and never just a trail. Trails are not graded. */
+let trail = null;
+function hover(e) {
+  if (!HOVER || !engine) return;
+  pen.seen = true;
+  if (mode === 'practice' ? Practice.graded : !$('hello').hidden) return;
+  if (trail && e.timeStamp - trail.t > 250) settle();
+  if (!trail) trail = { stroke: new Stroke(), data: [] };
+  trail.t = e.timeStamp;
+  const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const s of list.length ? list : [e]) trail.stroke.add({ ...read(s), pressure: 0 });
+  flush(trail);
+}
+function lift() { // finish the trail and hand over its marks
+  const a = trail; trail = null;
+  if (!a) return [];
+  if (a.stroke.moved > 0.5) { a.stroke.end(); flush(a); }
+  return a.data;
+}
+function settle() { // the pen went away without touching down
+  const data = join(lift()), last = page.strokes[page.strokes.length - 1];
+  if (!data.length) return;
+  if (mode === 'practice') return engine.push({ data });
+  if (last) { last.data = join([last.data, data]); store.run(o => o.put(last)); }
+  else if (page.cleared) engine.load(page.strokes); // on the way to undoing New page
+  else { const s = { id: ++page.seq, data }; engine.push(s); store.run(o => o.put(s)); buttons(); }
+}
+const join = list => {
+  const out = new Float32Array(list.reduce((n, d) => n + d.length, 0));
+  list.reduce((n, d) => (out.set(d, n), n + d.length), 0);
+  return out;
+};
+paper.addEventListener('pointerleave', () => { if (!pen.active) settle(); });
+
 function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
   a.stroke.end(); flush(a); pen.active = null;
-  const data = new Float32Array(a.data.reduce((n, d) => n + d.length, 0));
-  a.data.reduce((n, d) => (data.set(d, n), n + d.length), 0);
+  const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
   const s = { id: ++page.seq, data };
   engine.push(s); page.redo = []; page.cleared = null;
@@ -113,6 +151,7 @@ function buttons() {
 }
 function undo() {
   if (pen.active) return;
+  settle();
   if (page.strokes.length) { const s = engine.pop(); page.redo.push(s); store.run(o => o.delete(s.id)); }
   else if (page.cleared) {
     page.strokes = page.cleared; page.cleared = null; engine.load(page.strokes);
@@ -126,6 +165,7 @@ function redo() {
 }
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('clear').onclick = () => {
+  settle();
   page.cleared = page.strokes; page.strokes = []; page.redo = [];
   engine.load(page.strokes); store.run(o => o.clear()); buttons(); toast('New page. Undo brings the old one back.');
 };
@@ -170,7 +210,7 @@ const Practice = (() => {
   }
   function next(same) {
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box());
-    result = null; probe = null; engine.load([]); show(); overlay();
+    lift(); result = null; probe = null; engine.load([]); show(); overlay();
   }
 
   function show(extra) {
@@ -291,6 +331,7 @@ const Practice = (() => {
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */
 function setMode(m) {
   if (pen.active) return;
+  settle();
   mode = document.body.dataset.mode = m;
   $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
   if (m === 'practice') Practice.next();
@@ -323,7 +364,7 @@ function frame() {
     pen.stale = false; drawTip(tipCanvas, pen.tilt, pen.pressure);
     const k = contact(pen.tilt, pen.pressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v);
     $('tilt').textContent = Math.round(pen.tilt * 180 / Math.PI) + '°';
-    $('press').textContent = `${Math.round(pen.pressure * 100)}% pressure`;
+    $('press').textContent = pen.pressure ? `${Math.max(1, Math.round(pen.pressure * 100))}% pressure` : 'hovering';
     $('mark').textContent = `${f(k.a * 2)} × ${f(k.b * 2)} px`;
   }
   requestAnimationFrame(frame);
