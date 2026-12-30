@@ -23,7 +23,9 @@ Lines, ellipses, axes, curves, weighted lines, weighted curves, and cubes, ten l
 
 The red number beside each score is how many of the 100 points it cost you, and the shaded stretch on the drawing is the part of the line that cost the most.
 
-Keys: Space for the next target, R to retry, Ctrl/Cmd+Z to undo in Draw.
+After a grade, just draw to try the same target again, or press Next for a new one.
+
+Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to undo in Draw.
 
 ## Tuning
 

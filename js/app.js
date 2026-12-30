@@ -275,10 +275,11 @@ const Practice = (() => {
     if (extra) toast(extra);
   }
 
-  function begin() { // a touch on a graded sheet turns the page
+  function begin() { // drawing on a graded sheet is another go at the same target
     if (!result) return true;
-    if (performance.now() - since > 350) next();
-    return false;
+    if (performance.now() - since < 150) return false; // the pen bouncing as it lifts
+    result = null; probe = null; engine.load([]); overlay(); // the last marks stay in the panel to compare
+    return true;
   }
   function end(raw, data) {
     const r = Grade.grade(raw, target);
@@ -400,7 +401,7 @@ const Practice = (() => {
   $('speed').addEventListener('pointerdown', scrub); $('speed').addEventListener('pointermove', scrub);
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
 
-  $('next').onclick = () => next(); $('retry').onclick = () => next(true);
+  $('next').onclick = () => next();
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
   for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
   return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; } };
