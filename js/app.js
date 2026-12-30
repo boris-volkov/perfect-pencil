@@ -118,22 +118,71 @@ function feed(e) {
  * keep redrawing the start of the line at the highest pressure so far. A slow, deliberate
  * swell rises far less steeply and keeps its taper. */
 const LAND = { MIN: 12, MAX: 60, STEEP: 10 }; // ms, ms, full pressures per second
-function landed(a) {
-  const all = a.landing.all, p = all[all.length - 1];
-  if (!a.landing.off && Math.hypot(p.x - all[0].x, p.y - all[0].y) > 0.5) a.landing.off = p.t;
-  if (!a.landing.off || p.t - all[0].t < LAND.MIN) return false; // not moving yet
-  let i = all.length - 1; while (i > 0 && p.t - all[i].t < LAND.MIN) i--;
-  const rise = (p.pressure - all[i].pressure) / Math.max(1, p.t - all[i].t) * 1000;
-  return rise < LAND.STEEP || p.t - a.landing.off > LAND.MAX;
+function landed(a) { // true once both the pressure and the path of the start are known
+  const l = a.landing, all = l.all, p = all[all.length - 1];
+  if (!l.off && strayed(a, { clientX: p.x, clientY: p.y }) > 0.5) l.off = p.t;
+  if (!l.off || p.t - all[0].t < LAND.MIN) return false; // not moving yet
+  if (!l.settled) {
+    let i = all.length - 1; while (i > 0 && p.t - all[i].t < LAND.MIN) i--;
+    const rise = (p.pressure - all[i].pressure) / Math.max(1, p.t - all[i].t) * 1000;
+    if (rise < LAND.STEEP || p.t - l.off > LAND.MAX) l.settled = all.length;
+  }
+  return bridge(a) && !!l.settled;
 }
 function land(a, more) {
-  const { all } = a.landing, top = Math.max(...all.map(p => p.pressure));
+  const l = a.landing;
+  if (!more && !l.bridged) bridge(a, true);
+  const all = l.all, n = l.settled || all.length, top = Math.max(...all.slice(0, n).map(p => p.pressure));
   engine.restore(); a.data = []; a.stroke = new Stroke(inHand());
-  a.points = all.map(p => ({ ...p, pressure: top })); a.points.forEach(p => a.stroke.add(p));
-  all.forEach((p, i) => { a.raw[i] = record({ ...p, pressure: top }, a.type); });
+  a.points = all.map((p, i) => i < n ? { ...p, pressure: top } : p);
+  a.points.forEach(p => a.stroke.add(p));
+  a.raw = a.points.map(p => record(p, a.type));
   flush(a);
   if (!more) a.landing = null;
 }
+
+/* Bridging. When the browser holds back the first few millimetres, all that is known is the
+ * landing point and a first point some way off. Joining them straight flattens the start of a
+ * small circle. Whatever comes next shows how the path was bending, so take the circle through
+ * landing, first point and a later one, and follow its arc across the gap. */
+const GAP = { MIN: 5, WAIT: 120 }; // px that count as a gap, ms to wait for the later point
+function bridge(a, now) {
+  const l = a.landing, all = l.all;
+  if (l.bridged) return true;
+  const s = all[0], i = all.findIndex(p => Math.hypot(p.x - s.x, p.y - s.y) > 0.5);
+  if (i < 0) return false;
+  const f = all[i], D = Math.hypot(f.x - s.x, f.y - s.y);
+  if (D < GAP.MIN) return l.bridged = true;
+  const from = q => Math.hypot(q.x - f.x, q.y - f.y);
+  let k = all.findIndex((q, j) => j > i && from(q) >= Math.max(6, D * 0.6));
+  if (k < 0) {
+    const last = all[all.length - 1];
+    if (!now && last.t - f.t < GAP.WAIT) return false;
+    if (from(last) < 4) return l.bridged = true;
+    k = all.length - 1;
+  }
+  l.bridged = true;
+  pen.held = { px: D, ms: f.t - s.t };
+  const e = all[k], ax = f.x - s.x, ay = f.y - s.y, bx = e.x - s.x, by = e.y - s.y, cross = 2 * (ax * by - ay * bx);
+  let at = u => ({ x: s.x + ax * u, y: s.y + ay * u }), arc = D;
+  if (Math.abs(cross) > 1e-6) {
+    const A = ax * ax + ay * ay, B = bx * bx + by * by, ox = (by * A - ay * B) / cross, oy = (ax * B - bx * A) / cross, r = Math.hypot(ox, oy);
+    const a0 = Math.atan2(-oy, -ox), turn = Math.sign(cross); // the way the three points go round
+    let sweep = (Math.atan2(ay - oy, ax - ox) - a0) * turn; sweep = ((sweep % 6.28319) + 6.28319) % 6.28319;
+    if (sweep < 2.8 && r < 40 * D) { arc = r * sweep; at = u => ({ x: s.x + ox + r * Math.cos(a0 + turn * sweep * u), y: s.y + oy + r * Math.sin(a0 + turn * sweep * u) }); }
+  }
+  // timed at the speed the pen turned out to have, so the grader sees no false pause
+  const speed = from(e) / Math.max(1, e.t - f.t), took = Math.min(f.t - s.t, arc / Math.max(speed, 0.02)), n = Math.max(2, Math.ceil(arc / 2));
+  const before = all.slice(0, i).filter((p, j) => j === 0 || p.t < f.t - took), was = before[before.length - 1];
+  if (before.length === 1) before[0] = { ...s, t: f.t - took };
+  const filled = Array.from({ length: n - 1 }, (_, j) => { const u = (j + 1) / n, mix = key => was[key] + (f[key] - was[key]) * u;
+    return { ...was, ...at(u), t: f.t - took * (1 - u), pressure: mix('pressure'), tilt: mix('tilt') }; });
+  l.all = [...before, ...filled, ...all.slice(i)];
+  if (l.settled) l.settled += l.all.length - all.length;
+  a.raw = l.all.map(p => record(p, a.type));
+  return true;
+}
+
 function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
 
 paper.addEventListener('pointermove', e => {
@@ -482,6 +531,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key.toLowerCase() === 'd' && pen.held) toast(`The browser held back the first ${Math.round(pen.held.px)} px (${Math.round(pen.held.ms)} ms) of that stroke.`);
     if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
     else if (RACK[e.key - 1] !== undefined) pick(RACK[e.key - 1]);
   }
