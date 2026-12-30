@@ -49,8 +49,8 @@ const LEAD = {
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
-const BLACK = [43, 36, 31];    // both leads lean toward the warmth of the paper
-const WHITE = [249, 243, 231];
+const BLACK = [24, 28, 36];    // cool, so it stands out from the warm paper instead of turning sepia
+const WHITE = [251, 248, 241];
 const glsl = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`;
 const radius = t => { // both take the slope t, negative on the far side
   const u = Math.abs(t), n = LEAD.FLARE;
@@ -373,7 +373,7 @@ function drawTip(canvas, tilt, pressure, white) { // drawn at actual size when t
   const R = LEAD.RMAX, top = height(TMAX);
   trace([[-R, top], [R, top], [R + 90, top + 90 * TMAX], [-R - 90, top + 90 * TMAX]]); g.fillStyle = '#cda777'; g.fill(); // wood
   trace(side(-TMAX, TMAX)); g.fillStyle = lead; g.fill();
-  trace([[0, 0], [0, top + 300]]); g.strokeStyle = white ? '#948a78' : '#91877c'; g.lineWidth = 1.5; g.stroke(); // its angle
+  trace([[0, 0], [0, top + 300]]); g.strokeStyle = white ? '#8d8a82' : '#858b96'; g.lineWidth = 1.5; g.stroke(); // its angle
   trace(side(k.t1, k.t2)); g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(); // touching
   g.beginPath(); g.ellipse(ox + S * k.c, (floor + h) / 2 + 1, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fillStyle = lead; g.fill(); // the mark it makes
   return k;
