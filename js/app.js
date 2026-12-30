@@ -76,6 +76,7 @@ paper.addEventListener('pointerdown', e => {
   if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); $('hello').hidden = true; }
   const lead = lift(); // the hover that led here belongs to this stroke
   pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(isWhite()), raw: [], data: lead, run: 0, v: 0, last: null, moves: 0 };
+  if (e.pointerType === 'pen') { pen.active.landing = { all: [], lead, off: 0 }; engine.save(); }
   feed(e);
 });
 
@@ -85,9 +86,33 @@ function feed(e) {
     if (a.last && s.timeStamp < a.last.t) continue; // already drawn from an early channel, see below
     const p = read(s);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
-    a.stroke.add(p); a.raw.push({ x: p.x, y: p.y, t: p.t, ink: s.pointerType === 'pen' ? ink(p.pressure, p.tilt) : 1 }); a.last = p; note(p);
+    if (a.landing) a.landing.all.push(p); else a.stroke.add(p);
+    a.raw.push({ x: p.x, y: p.y, t: p.t, ink: s.pointerType === 'pen' ? ink(p.pressure, p.tilt) : 1 }); a.last = p; note(p);
+    if (a.landing && landed(a)) land(a);
   }
+  if (a.landing) land(a, true); else flush(a);
+}
+
+/* Landing. The first pressure readings are near zero however hard you press, and the pen may
+ * already be moving, so every line used to taper in. While the pressure is still shooting up,
+ * keep redrawing the start of the line at the highest pressure so far. A slow, deliberate
+ * swell rises far less steeply and keeps its taper. */
+const LAND = { MIN: 12, MAX: 60, STEEP: 10 }; // ms, ms, full pressures per second
+function landed(a) {
+  const all = a.landing.all, p = all[all.length - 1];
+  if (!a.landing.off && Math.hypot(p.x - all[0].x, p.y - all[0].y) > 0.5) a.landing.off = p.t;
+  if (!a.landing.off || p.t - all[0].t < LAND.MIN) return false; // not moving yet
+  let i = all.length - 1; while (i > 0 && p.t - all[i].t < LAND.MIN) i--;
+  const rise = (p.pressure - all[i].pressure) / Math.max(1, p.t - all[i].t) * 1000;
+  return rise < LAND.STEEP || p.t - a.landing.off > LAND.MAX;
+}
+function land(a, more) {
+  const { all, lead } = a.landing, top = Math.max(...all.map(p => p.pressure));
+  engine.restore(); a.data = [...lead]; a.stroke = new Stroke(isWhite());
+  for (const p of all) a.stroke.add({ ...p, pressure: top });
+  all.forEach((p, i) => { a.raw[i].ink = ink(top, p.tilt); });
   flush(a);
+  if (!more) a.landing = null;
 }
 function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
 
@@ -163,6 +188,7 @@ function reach(a, e) {
 function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
+  if (a.landing) land(a);
   if (e.type === 'pointerup') reach(a, e);
   a.stroke.end(); flush(a); pen.active = null; pen.lifted = e.timeStamp;
   const data = join(a.data);

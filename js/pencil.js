@@ -96,13 +96,15 @@ const N = 7; // floats per stamp: x, y, a, b, angle, flow, bite
 class Stroke {
   constructor(white) { this.white = white; this.out = []; this.prev = null; this.mid = null; this.carry = 0; this.moved = 0; this.rested = 0; this.peak = null; }
 
-  add(p) { // {x, y, pressure, tilt, az}
+  add(p) { // {x, y, pressure, tilt, az, t in ms}
     const last = this.prev;
     let tx = p.tilt * Math.cos(p.az), ty = p.tilt * Math.sin(p.az), pr = p.pressure;
     if (last) { // tilt and pressure sensors are noisier than position
-      tx = last.tx + (tx - last.tx) * 0.35; ty = last.ty + (ty - last.ty) * 0.35;
-      pr = last.pr + (pr - last.pr) * 0.5;
+      const dt = p.t === undefined ? 5 : Math.max(0, p.t - this.t), lag = ms => 1 - Math.exp(-dt / ms);
+      tx = last.tx + (tx - last.tx) * lag(12); ty = last.ty + (ty - last.ty) * lag(12);
+      pr = last.pr + (pr - last.pr) * lag(5);
     }
+    this.t = p.t;
     const tilt = Math.hypot(tx, ty), az = Math.atan2(ty, tx);
     const k = contact(tilt, pr);
     // The lead is drawn many times life size, so its true contact point would sit far
@@ -120,11 +122,7 @@ class Stroke {
 
   end() {
     if (!this.prev) return;
-    if (this.moved >= 0.5) { // a straight finish; the control point goes halfway so ink stays even
-      const half = {};
-      for (const f in this.prev) half[f] = (this.mid[f] + this.prev[f]) / 2;
-      this.curve(this.mid, half, this.prev);
-    }
+    if (this.moved >= 0.5) this.curve(this.mid, this.prev, this.prev);
     // A tap or a tiny mark never slides a whole patch length: make up the difference.
     const short = 1 - this.moved / (2 * this.peak.a);
     if (short > 0) this.stamp(this.peak, 0.5 * short);
@@ -153,7 +151,8 @@ class Stroke {
       // half length of the patch in the direction of travel
       const ext = 1 / Math.hypot(Math.cos(dir) / q.a, Math.sin(dir) / q.b);
       const step = Math.min(4, Math.max(0.35, ext * 0.22));
-      this.stamp(q, step / (2 * ext));
+      // equal steps in t are not equal steps on paper: ink follows the distance covered
+      this.stamp(q, step * (2 * Math.hypot(dx, dy) / len) / (2 * ext));
       at += step;
     }
     this.carry = at - len; this.moved += len;
@@ -264,7 +263,7 @@ class Engine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, GRAIN, GRAIN, 0, gl.RED, gl.UNSIGNED_BYTE, this.grain || (this.grain = makeGrain(GRAIN)));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    this.live = this.base = null;
+    this.live = this.base = this.saved = null;
   }
 
   target() {
@@ -284,8 +283,8 @@ class Engine {
     if (!w || !h || (!force && w === this.w && h === this.h && d === this.dpr)) return;
     Object.assign(this, { w, h, dpr: d, W: Math.round(w * d), H: Math.round(h * d) });
     this.canvas.width = this.W; this.canvas.height = this.H;
-    for (const t of [this.live, this.base]) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fb); }
-    this.live = this.target(); this.base = this.target();
+    for (const t of [this.live, this.base, this.saved]) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fb); }
+    this.live = this.target(); this.base = this.target(); this.saved = this.target();
     this.rebuild();
   }
 
@@ -308,6 +307,10 @@ class Engine {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fb);
     gl.blitFramebuffer(0, 0, this.W, this.H, 0, 0, this.W, this.H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
+
+  /* Lets the start of a stroke be redrawn while it is still being worked out. */
+  save() { if (!this.lost) this.copy(this.live, this.saved); }
+  restore() { if (!this.lost) { this.copy(this.saved, this.live); this.dirty = true; } }
 
   /* `base` holds all but the most recent strokes, so undo replays only a few. */
   rebuild() {
