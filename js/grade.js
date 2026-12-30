@@ -31,8 +31,9 @@ const HARSH = {
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
-  WIDTH: 0.36,    // thickness error (as a log ratio) that scores 37: 0.36 is about 1.4 times
-  WIDTH_SHARE: 0.5, // thickness' share of the total in the weight drill
+  WIDTH: 0.24,    // thickness error, as a share of (target + 8 px), that scores 37; higher = kinder
+  GIVE: 1,        // px of thickness error that is free
+  WIDTH_SHARE: 0.6, // thickness' share of the total in the weight drill
   WEIGHT: 0.6,    // accuracy's share of the total (geometric mean)
 };
 const GRADES = [[95, 'S'], [88, 'A'], [75, 'B'], [62, 'C'], [50, 'D'], [0, 'F']];
@@ -350,7 +351,8 @@ function thickness(target, mine, goal) {
     got.push(drawn[best]); near.push(best);
   });
   if (dist(mine[0], goal[0]) > dist(mine[0], goal[m])) for (const a of [want, got, at, near]) a.reverse(); // in the order it was drawn
-  const off = want.map((v, i) => Math.log((got[i] + 2) / (v + 2))); // +2: a pixel matters less than a proportion on hairlines
+  // In pixels, not as a ratio: 2 px too thick is a small slip on a thin part and a tiny one on a thick part.
+  const off = want.map((v, i) => { const d = got[i] - v; return Math.sign(d) * Math.max(0, Math.abs(d) - HARSH.GIVE) / (v + 8); });
   const score = 100 * Math.exp(-((Math.sqrt(off.reduce((s, v) => s + v * v, 0) / off.length) / HARSH.WIDTH) ** 1.25));
   let worst = 0; const run = 40; // the stretch that was furthest out
   const mean = (a, i) => a.slice(i, i + run).reduce((s, v) => s + v, 0) / run;
