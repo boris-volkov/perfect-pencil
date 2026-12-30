@@ -410,10 +410,22 @@ class Engine {
     return s;
   }
 
-  draw() {
+  /* The page as it looks, as pixels, bottom row first. Drawn off screen: reading the visible
+   * canvas can leave an old picture standing on some machines. */
+  read() {
+    const gl = this.gl, tex = gl.createTexture(), fb = gl.createFramebuffer(), px = new Uint8Array(this.W * this.H * 4);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.W, this.H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const dirty = this.dirty; this.draw(fb); this.dirty = dirty;
+    gl.readPixels(0, 0, this.W, this.H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+    return px;
+  }
+
+  draw(to = null) {
     if (this.lost) return;
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.W, this.H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, this.W, this.H);
     gl.useProgram(this.pageProg.p); gl.bindVertexArray(this.pageVao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.live.tex);
     gl.uniform1i(this.pageProg.u('ink'), 0); gl.uniform1i(this.pageProg.u('grain'), 1);

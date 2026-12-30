@@ -315,13 +315,10 @@ addEventListener('gesturestart', e => e.preventDefault());
 
 /* How dark the page is at a point, 0 for bare paper to 1 for black, read from what is on screen. */
 function tones() {
-  engine.draw();
-  const w = innerWidth, h = innerHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(paper, 0, 0, w, h);
-  const px = g.getImageData(0, 0, w, h).data, bare = Pencil.PAPER.reduce((a, b) => a + b);
-  return (x, y) => { // the darkest of the nine pixels around it, since a fine line can fall between them
-    let low = bare; x = Math.round(x - 0.5); y = Math.round(y - 0.5);
-    for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) { const k = (j * w + i) * 4; low = Math.min(low, px[k] + px[k + 1] + px[k + 2]); }
+  const { W, H, dpr } = engine, px = engine.read(), bare = Pencil.PAPER.reduce((a, b) => a + b), R = Math.round(1.5 * dpr);
+  return (x, y) => { // the darkest pixel close by, since a fine line can fall between them
+    let low = bare; const cx = Math.round(x * dpr), cy = H - 1 - Math.round(y * dpr);
+    for (let j = Math.max(0, cy - R); j <= Math.min(H - 1, cy + R); j++) for (let i = Math.max(0, cx - R); i <= Math.min(W - 1, cx + R); i++) { const k = (j * W + i) * 4; low = Math.min(low, px[k] + px[k + 1] + px[k + 2]); }
     return Math.max(0, 1 - low / bare);
   };
 }
@@ -825,7 +822,9 @@ function shadow(now) {
 }
 
 function frame(now = performance.now()) {
-  if (engine.dirty) engine.draw();
+  // A few more times than needed: a low-latency canvas may show an older frame until the next one comes.
+  if (engine.dirty) frame.more = 4;
+  if (frame.more > 0) { engine.draw(); frame.more--; }
   calm(now); shadow(now);
   requestAnimationFrame(frame);
 }
