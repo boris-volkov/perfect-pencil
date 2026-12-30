@@ -16,14 +16,29 @@ function place(path, box) { // move a path to a random spot that keeps it inside
  * (1 is north-east, and so on). Ellipses have four, by the way the long axis lies. */
 const { sector } = Grade;
 const heading = dir => -(dir * Math.PI / 4 + rand(-0.32, 0.32));
-const across = path => sector(Grade.ellipseOf(path).rot, 4);
+
+/* Every ellipse goes in all directions, so they are sorted by what does set them apart: size,
+ * how round they are, and the way the short axis lies. `span` is the half length of the long
+ * axis as a share of the page; higher levels reach further out at both ends. */
+const NAMES = ['small', 'medium size', 'large', 'narrow', 'medium shape', 'round', 'short axis —', 'short axis ╱', 'short axis │', 'short axis ╲'];
+const SPLIT = { span: [0.14, 0.245], round: [0.545, 0.75] };
+const span = (size, l) => rand(...[[0.115 - 0.005 * l, 0.13], [0.15, 0.235], [0.26, 0.28 + 0.01 * l]][size]);
+const round = (shape, l) => rand(...[[0.44 - 0.028 * l, 0.53 - 0.026 * l], [0.565, 0.73], [0.77, 0.9 + 0.004 * l]][shape]);
+const class3 = (v, [a, b]) => v < a ? 0 : v < b ? 1 : 2;
+/* Which three groups an ellipse belongs to, as places in NAMES. */
+function bins(path, box) {
+  const e = Grade.ellipseOf(path);
+  return [class3(e.a / Math.min(box.w, box.h), SPLIT.span), 3 + class3(e.b / e.a, SPLIT.round), 6 + (sector(e.rot, 4) + 2) % 4];
+}
+const lying = want => heading((want[2] - 6 + 2) % 4); // the long axis is square to the short one
 
 /* A cube of half-width 1 seen by a real camera, and the circle inscribed in one face.
  * Higher levels: stronger perspective, more foreshortened faces, and from 4 up it tumbles. */
-function cube(level, dir) {
-  const D = 9 - 0.5 * level, lo = 0.6 - 0.045 * level, hi = 0.95 - 0.04 * level;
+function cube(level, want) {
+  const D = 9 - 0.5 * level; // how square on a face is seen is how round its circle looks
+  const [lo, hi] = [[0.42 - 0.028 * level, 0.52], [0.57, 0.73], [0.77, 0.95]][want[1] - 3];
   const see = p => ({ x: p[0] / p[2], y: p[1] / p[2] });
-  let best;
+  let best, close = 0;
   for (let tries = 0; tries < 600; tries++) {
     const yaw = rand(0.3, 1.27), pitch = pick([-1, 1, 1]) * rand(0.2, 0.75);
     const roll = level < 4 && tries < 150 ? 0 : rand(-1, 1) * Math.PI * Math.min(1, Math.max(1, level - 3) / 4); // upright if that direction allows
@@ -42,10 +57,13 @@ function cube(level, dir) {
     }
     const fits = faces.filter(f => f.facing > lo && f.facing < hi), f = pick(fits.length ? fits : faces);
     const square = g => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(p => see(g.at(...p)));
-    best = { faces: [f, ...faces.filter(g => g !== f)].map(square), // the shaded face comes first
+    const found = { faces: [f, ...faces.filter(g => g !== f)].map(square), // the shaded face comes first
       touch: [[1, 0], [0, 1], [-1, 0], [0, -1]].map(p => see(f.at(...p))),
       circle: Array.from({ length: 181 }, (_, i) => see(f.at(Math.cos(i * Math.PI / 90), Math.sin(i * Math.PI / 90)))) };
-    if (fits.length && across(best.circle.map(p => ({ x: p.x * 1000, y: p.y * 1000 }))) === dir) break;
+    const e = Grade.ellipseOf(found.circle.map(p => ({ x: p.x * 1000, y: p.y * 1000 })));
+    const good = (class3(e.b / e.a, SPLIT.round) + 3 === want[1] ? 2 : 0) + ((sector(e.rot, 4) + 2) % 4 + 6 === want[2] ? 1 : 0);
+    if (!best || good > close) { best = found; close = good; }
+    if (good === 3) break;
   }
   return best;
 }
@@ -105,10 +123,8 @@ const DRILLS = {
   },
   ellipse: {
     name: 'Ellipses', how: 'Follow the ellipse. More than one lap is fine.',
-    make(level, box, dir) {
-      const a0 = Math.min(box.w, box.h) * (0.18 + 0.026 * level) * rand(0.85, 1);
-      const b0 = a0 * rand(Math.max(0.2, 0.75 - 0.06 * level), 0.92 - 0.04 * level);
-      const rot = heading(dir);
+    make(level, box, want) {
+      const a0 = Math.min(box.w, box.h) * span(want[0], level), b0 = a0 * round(want[1] - 3, level), rot = lying(want);
       const at = (a, b, t) => ({ x: a * Math.cos(t) * Math.cos(rot) - b * Math.sin(t) * Math.sin(rot),
         y: a * Math.cos(t) * Math.sin(rot) + b * Math.sin(t) * Math.cos(rot) });
       const r = place(Array.from({ length: 181 }, (_, i) => at(a0, b0, i * Math.PI / 90)), box);
@@ -116,13 +132,12 @@ const DRILLS = {
     },
   },
   axis: {
-    name: 'Axes', how: 'The line is the short axis. Draw an ellipse across it, as long as you like.',
-    make(level, box, dir) {
-      const b = Math.min(box.w, box.h) * (0.09 + 0.012 * level) * rand(0.85, 1);
-      const rot = heading(dir);
-      // a stand-in length, to keep clear of the edges; the grader swaps in the length you drew
-      const { path } = place(Grade.ellipsePath({ x: 0, y: 0, a: b * 1.9, b, rot }), box);
-      return { path, closed: true, hidden: true, slack: 2.2 - 0.12 * level, hints: [], axis: [path[45], path[135]] };
+    name: 'Axes', how: 'The line is the short axis. Draw an ellipse across it.',
+    make(level, box, want) {
+      const a = Math.min(box.w, box.h) * span(want[0], level), b = a * round(want[1] - 3, level), rot = lying(want);
+      // the shape asked for is only a wish: the grader swaps in the length you drew
+      const { path } = place(Grade.ellipsePath({ x: 0, y: 0, a, b, rot }), box);
+      return { path, closed: true, hidden: true, slack: 1.6 - 0.04 * level, how: `The line is the short axis. Draw a ${['narrow', 'medium', 'round'][want[1] - 3]} ellipse across it.`, hints: [], axis: [path[45], path[135]] };
     },
   },
   curve: {
@@ -152,25 +167,27 @@ const DRILLS = {
   },
   cube: {
     name: 'Cubes', how: 'Draw the circle that lies on the shaded face, touching all four edges.',
-    make(level, box, dir) {
-      const c = cube(level, dir), size = Math.min(box.w, box.h) * rand(0.72, 0.92);
+    make(level, box, want) {
+      const c = cube(level, want), page = Math.min(box.w, box.h);
       const all = [...c.faces.flat(), ...c.touch, ...c.circle];
       const xs = all.map(p => p.x), ys = all.map(p => p.y);
-      const s = size / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const e = Grade.ellipseOf(c.circle.map(p => ({ x: p.x * 1000, y: p.y * 1000 }))); // as big as asked, if the cube still fits
+      const s = Math.min(page * span(want[0], level) / e.a * 1000, page * 0.94 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)));
       const { path } = place(all.map(p => ({ x: p.x * s, y: p.y * s })), box), nf = c.faces.length * 4;
-      return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 3, hints: [],
+      return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 1.7, hints: [],
         faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
     },
   },
 };
 
-function make(kind, level, box, dir = 0) {
+/* dir: 0..7 for strokes. For ellipses, the three groups wanted, see bins. */
+function make(kind, level, box, dir = ways(kind) === 10 ? [1, 4, 6] : 0) {
   const t = DRILLS[kind].make(level, box, dir), xs = t.path.map(p => p.x), ys = t.path.map(p => p.y);
   // a curve goes several ways: how much of it goes each way
   if (kind === 'curve' || kind === 'weightcurve') t.mix = Grade.shares(Grade.headings(Grade.evenly(t.path, 240)));
-  return { kind, ...t, dir: t.closed ? across(t.path) : dir, length: Grade.lengthOf(t.path),
+  return { kind, ...t, dir, bins: t.closed ? bins(t.path, box) : null, length: Grade.lengthOf(t.path),
     size: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
 }
-const ways = kind => ['ellipse', 'axis', 'cube'].includes(kind) ? 4 : 8;
-root.Drills = { DRILLS, make, ways, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
+const ways = kind => ['ellipse', 'axis', 'cube'].includes(kind) ? 10 : 8;
+root.Drills = { DRILLS, make, ways, bins, NAMES, sector, lean: Math.PI / 4 }; // lean: which way the pencil was last tilted
 })(typeof window === 'undefined' ? globalThis : window);

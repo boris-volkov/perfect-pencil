@@ -44,6 +44,11 @@ input { accent-color: var(--red); width: 18px; height: 18px; }
 .ways { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: end; margin-top: 10px; font-size: 14px; }
 #rose { display: block; width: 84px; height: 84px; }
 #rose path { fill: #b9b1a4; } #rose .on { fill: var(--red); } #rose .ring { fill: none; stroke: #b9b1a4; stroke-dasharray: 3 3; }
+.table { grid-template-columns: 1fr; gap: 4px; } .table p { display: none; }
+.table #rose { width: 100%; height: auto; } #rose text { font-size: 14px; fill: var(--lead); }
+#rose .now { fill: #e6e0d5; } #rose .shape { fill: none; stroke: var(--lead); stroke-width: 1.5; }
+#rose .axis, #rose .tick { fill: none; stroke: var(--lead); stroke-width: 1.5; } #rose .axis { stroke-width: 2.5; }
+#rose .track, #rose .bar { fill: none; stroke: #d8d1c4; stroke-width: 4; } #rose .bar { stroke: #8f887c; } #rose .bar.clear { stroke: var(--red); }
 #ready { padding: 8px 0 2px; }
 #best { color: var(--soft); font-size: 14px; margin-top: 4px; }
 .mark { padding: 6px 0 4px; }
@@ -51,9 +56,9 @@ input { accent-color: var(--red); width: 18px; height: 18px; }
 #score.pop { animation: pop .2s ease-out; }
 @keyframes pop { from { transform: scale(1.25); opacity: 0; } }
 #notes { font-size: 14px; line-height: 1.3; }
-dl { display: grid; grid-template-columns: max-content 1fr 58px; gap: 4px 6px; align-items: center; font-size: 14px; margin: 6px 0 10px; }
+dl { display: grid; grid-template-columns: max-content 1fr 62px; gap: 4px 6px; align-items: center; font-size: 14px; margin: 6px 0 10px; }
 dd:nth-of-type(odd) { height: 10px; background: #e6e0d5; border-radius: 2px; }
-dd:nth-of-type(even) { text-align: right; font-variant-numeric: tabular-nums; }
+dd:nth-of-type(even) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 dd em { display: inline-block; width: 32px; font-style: normal; color: var(--red); }
 dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px; }
 .graph p { display: flex; justify-content: space-between; font-size: 14px; }

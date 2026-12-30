@@ -24,7 +24,7 @@
 
 /* ---- how harsh? ---------------------------------------------------------- */
 const HARSH = {
-  TOL: 0.014,     // error, as a fraction of target size, that scores 37
+  TOL: 0.014,     // error, as a fraction of target size (of 0.9 laps for an ellipse), that scores 37
   TOL_MIN: 3.5,    // ...but never less than this many pixels
   DIP: 0.2,       // speed loss that is forgiven
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
@@ -177,7 +177,9 @@ function grade(raw, target) {
   const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
   const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
   const error = Math.max(weighed(strays), missed);
-  const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
+  // An ellipse packs a lot of drawing into a small space, so go by the length of a lap instead of its size.
+  const scale = target.closed ? 0.9 * target.length : target.size;
+  const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * scale) * (target.slack || 1); // slack: the target was not shown
   const exact = e => 100 * Math.exp(-((e / tol) ** 1.25)), accuracy = exact(error);
 
   // Judge flow against the ellipse you did draw, so a misplaced one is not marked down twice.
@@ -195,7 +197,7 @@ function grade(raw, target) {
   });
   const slow = blur(side, samples * 0.05 * Math.min(1, target.length / total));
   const wobble = weighed(side.map((e, i) => e - slow[i]));
-  const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * target.size)) ** 1.2));
+  const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * scale)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
   const width = target.width && thickness(target, mine, goal);

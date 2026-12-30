@@ -383,24 +383,27 @@ const Practice = (() => {
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   for (const kind in Drills.DRILLS) {
     const s = save[kind] = { ...fresh(), ...save[kind] };
+    // ellipses used to be sorted by the way the long axis lies: keep what was known about that
+    if (Drills.ways(kind) === 10 && s.dirs.length === 4) { const old = s.dirs; s.dirs = []; old.forEach((d, i) => { s.dirs[6 + (i + 2) % 4] = { skill: d.skill }; }); }
     s.dirs = Array.from({ length: Drills.ways(kind) }, (_, i) => ({ skill: null, last: [], clear: false, ...(s.dirs || [])[i] }));
   }
   /* A curve passes through several directions and gives each a piece of a score, [score, share of
    * the curve]. Pieces are kept until they add up to one whole curve, and only then can the
-   * direction be clear. A straight stroke is a whole one by itself. */
+   * direction be clear. A straight stroke is a whole one by itself. An ellipse counts for its
+   * size, its shape and its short axis at once, and each of those needs two. */
   const splits = kind => kind === 'curve' || kind === 'weightcurve';
   for (const kind in Drills.DRILLS) if (splits(kind)) for (const d of save[kind].dirs) d.last = d.last.map(v => typeof v === 'number' ? [v, 0.34] : v);
   const size = q => typeof q === 'number' ? 1 : q[1], amount = d => d.last.reduce((a, q) => a + size(q), 0);
   const mean = d => d.last.reduce((a, q) => a + (typeof q === 'number' ? q : q[0]) * size(q), 0) / amount(d);
-  const holds = d => amount(d) > 0.999 && mean(d) >= PASS;
+  const holds = (d, need) => amount(d) > need - 0.001 && mean(d) >= PASS, needs = kind => Drills.ways(kind) === 10 ? 2 : 1;
   function credit(d, score, share) {
     d.skill = d.skill === null ? score : d.skill + (score - d.skill) * (share ? 1 - 0.75 ** (3 * share) : 0.25);
     if (!share) d.last = [...d.last, score].slice(-3);
     else { d.last.push([Math.round(score * 10) / 10, Math.round(share * 1000) / 1000]); while (amount(d) - size(d.last[0]) > 0.999) d.last.shift(); }
-    d.clear = holds(d);
+    d.clear = holds(d, needs(save.kind));
   }
   const standing = d => d.last.length ? mean(d) : d.skill;
-  for (const kind in Drills.DRILLS) for (const d of save[kind].dirs) d.clear = holds(d);
+  for (const kind in Drills.DRILLS) for (const d of save[kind].dirs) d.clear = holds(d, needs(kind));
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
 
@@ -410,13 +413,16 @@ const Practice = (() => {
     const left = wide ? 294 : 32; // clear of the pencil window and the panel
     return { x: left, y: top, w: Math.max(120, innerWidth - left - 4 - right), h: Math.max(120, innerHeight - top - bottom) };
   }
-  function choose() { // a direction still to clear, weakest first, but not the same one twice running
-    const s = save[save.kind], open = s.dirs.map((d, i) => i).filter(i => !s.dirs[i].clear);
-    const held = s.dirs.map((d, i) => i).filter(i => s.dirs[i].clear);
+  const GROUPS = [[0, 1, 2], [3, 4, 5], [6, 7, 8, 9]]; // of ellipses: size, shape, short axis. See Drills.bins
+  const closed = kind => Drills.ways(kind) === 10;
+  const choose = () => closed(save.kind) ? GROUPS.map((g, i) => choice(g, target && target.kind === save.kind && target.bins[i]))
+    : choice(save[save.kind].dirs.map((d, i) => i), target && target.kind === save.kind && target.dir);
+  function choice(all, before) { // one still to clear, weakest first, but not the same one twice running
+    const dirs = save[save.kind].dirs, open = all.filter(i => !dirs[i].clear), held = all.filter(i => dirs[i].clear);
     let from = open.length && !(held.length && Math.random() < 0.15) ? open : held; // now and then, check one you hold
-    if (from.length > 1 && target && target.kind === save.kind) from = from.filter(i => i !== target.dir);
-    else if (from.length === 1 && from === held && target && from[0] === target.dir && open.length) from = open;
-    const odds = from.map(i => Math.max(5, 110 - (standing(s.dirs[i]) ?? 60)));
+    if (from.length > 1) from = from.filter(i => i !== before);
+    else if (from === held && from[0] === before && open.length) from = open;
+    const odds = from.map(i => Math.max(5, 110 - (standing(dirs[i]) ?? 60)));
     let r = Math.random() * odds.reduce((a, b) => a + b, 0);
     return from[odds.findIndex(o => (r -= o) <= 0)] ?? from[0];
   }
@@ -432,9 +438,10 @@ const Practice = (() => {
     const cleared = s.dirs.filter(d => d.clear).length;
     $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
-    $('how').textContent = Drills.DRILLS[save.kind].how;
-    $('best').textContent = `Average ${PASS} in every direction${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
-    rose(s);
+    $('how').textContent = target.how || Drills.DRILLS[save.kind].how;
+    $('best').textContent = `Average ${PASS} in every ${closed(save.kind) ? 'size, shape and short axis' : 'direction'}${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
+    document.querySelector('.ways').classList.toggle('table', closed(save.kind));
+    closed(save.kind) ? table(s) : rose(s);
     $('history').innerHTML = s.scores.slice(-20).map(v => `<i class="${v >= PASS ? 'good' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('');
     if (!result) return;
     $('score').textContent = `${result.score}%`;
@@ -450,15 +457,31 @@ const Practice = (() => {
     if (extra) toast(extra);
   }
 
-  const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'], AXES = ['—', '╱', '│', '╲'];
+  const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+  /* Ellipses: a row each for size, shape and short axis. A bar is your average, the tick a pass,
+   * red is clear at this level, and the framed ones are what this target is. */
+  function table(s) {
+    const X = [[88, 48], [88, 48], [80, 39]], icon = i => i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
+    const cell = (i, row, col) => {
+      const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 ? 0 : 90 - (i - 6) * 45;
+      const name = Drills.NAMES[i], now = (result && result.now || target.bins).includes(i);
+      return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
+        + `<g transform="rotate(${turn})"><ellipse rx="${a}" ry="${b}" class="shape"/>${i < 6 ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`
+        + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
+    };
+    $('rose').setAttribute('viewBox', '0 0 222 102'); $('rose').setAttribute('aria-label', 'Skill by size, shape and short axis');
+    $('rose').innerHTML = ['Size', 'Shape', 'Short axis'].map((t, r) => `<text x="0" y="${17 + r * 34}">${t}</text>`).join('') + GROUPS.map((g, r) => g.map((i, c) => cell(i, r, c)).join('')).join('');
+    $('strong').textContent = $('weak').textContent = '';
+  }
   function rose(s) { // one petal per direction: length is your average, red is clear at this level, the ring is a pass
-    const n = s.dirs.length, R = v => 6 + 36 * v / 100, P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
+    $('rose').setAttribute('viewBox', '-52 -52 104 104'); $('rose').setAttribute('aria-label', 'Skill in each direction');
+    const R = v => 6 + 36 * v / 100, P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
     const petal = (d, a) => { const r = R(standing(d) ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="${d.clear ? 'on' : ''}" opacity="${d.last.length ? (0.4 + 0.6 * Math.min(1, amount(d))).toFixed(2) : 1}"/>`; };
-    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i % n], i * Math.PI / 4)).join('');
-    const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [target.dir, ...(n === 4 ? [target.dir + 4] : [])].map(i => [i, 0.4]);
+    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i], i * Math.PI / 4)).join('');
+    const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [[target.dir, 0.4]];
     const now = ways.map(([i, m]) => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="${1.4 + 4 * m}"/>`).join(''); // bigger where more of the curve goes that way
     $('rose').innerHTML = `<circle r="${R(PASS)}" class="ring"/>${spokes}${now}`;
-    const known = s.dirs.map((d, i) => [standing(d), (n === 8 ? ARROWS : AXES)[i]]).filter(d => d[0] !== null).sort((a, b) => b[0] - a[0]);
+    const known = s.dirs.map((d, i) => [standing(d), ARROWS[i]]).filter(d => d[0] !== null).sort((a, b) => b[0] - a[0]);
     $('strong').textContent = known.length > 1 ? `Best ${known[0][1]} ${Math.round(known[0][0])}` : '';
     $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
@@ -496,12 +519,16 @@ const Practice = (() => {
     const s = save[save.kind]; result = r; since = performance.now(); let extra = '';
     s.scores = [...s.scores, r.score].slice(-60);
     if (r.score > s.best) { if (s.best) extra = `New best: ${r.score}`; s.best = r.score; }
-    // strokes count for the direction they were really drawn in, ellipses for the way they lie
+    // strokes count for the direction they were really drawn in, ellipses for what they are; in Axes, the one you made
     const a = raw[0], b = raw[raw.length - 1], was = s.dirs.map(d => d.clear);
     if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-    else credit(s.dirs[target.closed ? target.dir : Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
+    else if (target.closed) for (const i of r.now = target.axis ? Drills.bins(r.target.path, box()) : target.bins) credit(s.dirs[i], r.score);
+    else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
     const left = s.dirs.filter(q => !q.clear).length, lost = s.dirs.filter((d, i) => was[i] && !d.clear), won = s.dirs.filter((d, i) => !was[i] && d.clear).length;
-    if (lost.length) extra = lost.length > 1 ? `${lost.length} directions lost` : `Direction lost, average ${Math.round(mean(lost[0]))}`;
+    const names = test => s.dirs.map((d, i) => test(d, i) ? Drills.NAMES[i] : '').filter(Boolean).join(', ');
+    if (target.closed && lost.length) extra = `Lost: ${names((d, i) => was[i] && !d.clear)}`;
+    else if (target.closed && won && left) extra = `Cleared: ${names((d, i) => !was[i] && d.clear)}. ${left} to go`;
+    else if (lost.length) extra = lost.length > 1 ? `${lost.length} directions lost` : `Direction lost, average ${Math.round(mean(lost[0]))}`;
     else if (won && left) extra = `${won > 1 ? won + ' directions' : 'Direction'} cleared, ${left} to go`;
     else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
     keep(); show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
