@@ -39,6 +39,12 @@ Part of a true cube is given and you draw the rest, with as many strokes as you 
 
 Each stroke is matched to the edge it fits, and each edge is graded like a line. Darkness is read from the page, so erased lines are gone and faint construction lines cost next to nothing. The note names the corner that is furthest off, or says when edges spread apart where perspective should close them in. See `js/sketch.js`; `CUBES` at the top sets how strict it is.
 
+### Letters
+
+Blackletter, from single letters to words, in an outline to fill with as many strokes as you like. A tilted lead makes a mark that is long one way and narrow the other, like the edge of a broad pen, so a steady tilt gives thick and thin strokes by direction. The grade compares areas: bare spots inside and lead outside, counting more the further they are from the outline. See `LETTERS` at the top of `js/letters.js`.
+
+The letterforms are UnifrakturMaguntia, by j. 'mach' wust and others after Peter Wiegel, under the SIL Open Font License (`fonts/UnifrakturMaguntia-OFL.txt`). `js/blackletter.js` holds the same font file as text, so the app works offline and straight from a folder.
+
 After a grade, just draw to try the same target again, or press Next for a new one.
 
 If a mark goes missing, press Pen log (or D) to see every event the browser sent, and copy it into a bug report.

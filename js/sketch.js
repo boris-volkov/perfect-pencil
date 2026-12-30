@@ -227,6 +227,6 @@ function explain(t, edges) {
   return faults.sort((a, b) => b[0] - a[0])[0][1];
 }
 
-root.Sketch = { CUBES, EDGES, look, cube, grade };
+root.Sketch = { pieces, CUBES, EDGES, look, cube, grade };
 if (typeof module !== 'undefined') module.exports = root.Sketch;
 })(typeof window === 'undefined' ? globalThis : window);

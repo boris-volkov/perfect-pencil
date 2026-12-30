@@ -314,10 +314,10 @@ addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('gesturestart', e => e.preventDefault());
 
 /* How dark the page is at a point, 0 for bare paper to 1 for black, read from what is on screen. */
-function tones() {
-  const { W, H, dpr } = engine, px = engine.read(), bare = Pencil.PAPER.reduce((a, b) => a + b), R = Math.round(1.5 * dpr);
+function tones(near = 1.5) {
+  const { W, H, dpr } = engine, px = engine.read(), bare = Pencil.PAPER.reduce((a, b) => a + b), R = Math.round(near * dpr);
   return (x, y) => { // the darkest pixel close by, since a fine line can fall between them
-    let low = bare; const cx = Math.round(x * dpr), cy = H - 1 - Math.round(y * dpr);
+    let low = bare; const cx = Math.min(W - 1, Math.max(0, Math.floor(x * dpr))), cy = Math.min(H - 1, Math.max(0, H - 1 - Math.floor(y * dpr)));
     for (let j = Math.max(0, cy - R); j <= Math.min(H - 1, cy + R); j++) for (let i = Math.max(0, cx - R); i <= Math.min(W - 1, cx + R); i++) { const k = (j * W + i) * 4; low = Math.min(low, px[k] + px[k + 1] + px[k + 2]); }
     return Math.max(0, 1 - low / bare);
   };
@@ -389,7 +389,7 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), box: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), box: fresh(), letter: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
@@ -483,7 +483,7 @@ const Practice = (() => {
       const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + (save.kind === 'box' ? small(i) : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
+        + (save.kind === 'box' ? small(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: 25px '${Letters.FAMILY}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -543,12 +543,13 @@ const Practice = (() => {
   function done() {
     if (!drawing()) return;
     if (engine.lost) return toast('The graphics card is restarting. Try again in a moment.');
-    const r = Sketch.grade(engine.strokes.filter(s => !s.rub).map(s => s.raw), target, save[save.kind].level, tones());
+    const strokes = engine.strokes.filter(s => !s.rub).map(s => s.raw);
+    const r = target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
     if (r.reject) return toast(r.reject);
     const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
     rubbing = false; pen.stale = true; show(extra);
     const xs = target.corners.map(p => p.x), ys = target.corners.map(p => p.y);
-    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
+    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters ? Math.max(box().y, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
   }
   function end(raw, data, tool) {
     if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER }); redos = []; return tools(); }
@@ -585,6 +586,7 @@ const Practice = (() => {
     if (mode !== 'practice' || !target) return;
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
+    if (target.letters) { if (result) Letters.drawWrong(g, result); return Letters.draw(g, target.letters, GUIDE); }
     if (target.sheet) return drawEdges(g);
     if (target.faces) drawCube(g);
     if (result) costliest(g);
@@ -730,6 +732,8 @@ const Practice = (() => {
   const over = (kinds, text) => { for (const k of kinds) save[k] = blank(k); keep(); next(); toast(text); };
   twice('dev-reset', 'Reset game', () => over([save.kind], `${Drills.DRILLS[save.kind].name}: progress reset.`));
   twice('dev-all', 'Reset all', () => over(Object.keys(Drills.DRILLS), 'All practice progress reset.'));
+
+  Letters.ready.then(() => { if (mode === 'practice' && target && target.letters && !engine.strokes.length) next(); });
 
   $('next').onclick = () => next();
   $('sheet-undo').onclick = undo; $('sheet-redo').onclick = redo; $('sheet-rub').onclick = rub; $('done').onclick = done;

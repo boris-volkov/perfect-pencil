@@ -29,6 +29,7 @@ const SORTS = {
 SORTS.cube = SORTS.ellipse;
 SORTS.box = { rows: ['Seen from', 'Wider side'], groups: [[0, 1], [2, 3, 4]], tries: 2, each: 'view',
   names: ['seen from above', 'seen from below', 'left side wider', 'even sides', 'right side wider'] };
+SORTS.letter = { rows: ['Strokes'], groups: [[0, 1, 2]], tries: 3, each: 'kind of letter', names: ['straight letters', 'round letters', 'slanted letters'] };
 const SPLIT = { span: [0.14, 0.245], round: [0.545, 0.75] };
 const span = (size, l) => rand(...[[0.115 - 0.005 * l, 0.13], [0.15, 0.235], [0.26, 0.28 + 0.01 * l]][size]);
 const round = (shape, l) => rand(...[[0.44 - 0.028 * l, 0.53 - 0.026 * l], [0.565, 0.73], [0.77, 0.9 + 0.004 * l]][shape]);
@@ -187,6 +188,14 @@ const DRILLS = {
       const { path } = place(all.map(p => ({ x: p.x * s, y: p.y * s })), box), nf = c.faces.length * 4;
       return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 1.7, hints: [],
         faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
+    },
+  },
+  letter: { // blackletter, see letters.js
+    name: 'Letters', how: '',
+    make(level, box, want) {
+      const t = Letters.make(level, want, box), corners = [{ x: t.left, y: t.top }, { x: t.left + t.w, y: t.top }, { x: t.left + t.w, y: t.top + t.h }, { x: t.left, y: t.top + t.h }];
+      return { letters: t, sheet: true, hidden: true, corners, path: corners, bins: want.slice(), hints: [],
+        how: 'Fill the outline. Hold one steady tilt and let the direction of the stroke make it thick or thin. True blackletter leans the pencil ↗ or ↙.' };
     },
   },
   box: { // graded when you press Done, see sketch.js
