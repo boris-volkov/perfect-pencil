@@ -45,6 +45,8 @@ If a mark goes missing, press Pen log (or D) to see every event the browser sent
 
 Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to undo in Draw and Cubes, Enter for Done.
 
+Developer tools, under Settings, add a level picker and reset buttons to the practice panel.
+
 ## Tuning
 
 | Want to change | Look at |

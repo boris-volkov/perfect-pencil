@@ -61,14 +61,14 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
 /* ---- settings ---------------------------------------------------------------------- */
-const prefs = { shadow: true, crosshair: true };
+const prefs = { shadow: true, crosshair: true, dev: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
 function settings(open) {
   if ($('settings').hidden === !open) return;
   $('settings').hidden = !open; $('open-settings').setAttribute('aria-expanded', open);
 }
 $('open-settings').onclick = () => settings($('settings').hidden);
-const wear = () => document.body.classList.toggle('no-crosshair', !prefs.crosshair);
+const wear = () => { document.body.classList.toggle('no-crosshair', !prefs.crosshair); document.body.classList.toggle('dev', prefs.dev); };
 for (const key in prefs) {
   const box = $('set-' + key); if (!box) continue;
   box.checked = prefs[key];
@@ -449,7 +449,7 @@ const Practice = (() => {
   function show(extra) {
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
-    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
+    $('level').textContent = `Level ${s.level}`; $('dev-level').value = s.level; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!(target.hidden || target.width);
     const cleared = s.dirs.filter(d => d.clear).length;
     $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
@@ -717,6 +717,21 @@ const Practice = (() => {
   };
   $('speed').addEventListener('pointerdown', scrub); $('speed').addEventListener('pointermove', scrub);
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
+
+  /* Developer tools, switched on in Settings: go to any level of this game, or start over. */
+  const blank = kind => ({ ...fresh(), dirs: Array.from({ length: Drills.ways(kind) }, () => ({ skill: null, last: [], clear: false })) });
+  $('dev-level').innerHTML = Array.from({ length: 10 }, (_, i) => `<option>${i + 1}</option>`).join('');
+  $('dev-level').onchange = e => {
+    const s = save[save.kind]; s.level = Number(e.target.value); for (const d of s.dirs) { d.last = []; d.clear = false; }
+    keep(); next(); e.target.blur();
+  };
+  const twice = (id, text, act) => { // a reset cannot be undone, so it takes a second press
+    const b = $(id); let timer; const calm = () => { clearTimeout(timer); b.classList.remove('sure'); b.textContent = text; };
+    b.onclick = () => { if (b.classList.contains('sure')) { calm(); act(); return; } b.classList.add('sure'); b.textContent = 'Press again'; timer = setTimeout(calm, 3000); };
+  };
+  const over = (kinds, text) => { for (const k of kinds) save[k] = blank(k); keep(); next(); toast(text); };
+  twice('dev-reset', 'Reset game', () => over([save.kind], `${Drills.DRILLS[save.kind].name}: progress reset.`));
+  twice('dev-all', 'Reset all', () => over(Object.keys(Drills.DRILLS), 'All practice progress reset.'));
 
   $('next').onclick = () => next();
   $('sheet-undo').onclick = undo; $('sheet-redo').onclick = redo; $('sheet-rub').onclick = rub; $('done').onclick = done;

@@ -72,6 +72,10 @@
     <svg id="rose" viewBox="-52 -52 104 104" role="img" aria-label="Skill in each direction"></svg>
     <div><p id="strong"></p><p id="weak"></p><div id="history" aria-label="Recent scores"></div></div>
   </div>
+  <div id="dev">
+    <label>Go to level <select id="dev-level"></select></label>
+    <button id="dev-reset">Reset game</button><button id="dev-all">Reset all</button>
+  </div>
 </aside>
 </div>
 
@@ -80,6 +84,8 @@
   <p>The patch of lead that will touch the paper, at the tilt you are holding and the pressure of your last stroke.</p>
   <label><input type="checkbox" id="set-crosshair"> Crosshair</label>
   <p>Marks the tip of the pencil. A tilted lead draws beside its tip, so the mark lands off center.</p>
+  <label><input type="checkbox" id="set-dev"> Developer tools</label>
+  <p>Adds a level picker and reset buttons to the practice panel.</p>
 </section>
 
 <section id="log" hidden aria-label="Pen events">
