@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
-const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#1b1f27';
+const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#1c1d20';
 let engine, mode = 'draw', white = false;
 try { white = localStorage.getItem('perfect-pencil-white') === '1'; } catch (e) {}
 const isWhite = () => white && mode === 'draw'; // practice is graded in black

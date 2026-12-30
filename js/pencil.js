@@ -49,7 +49,7 @@ const LEAD = {
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
-const BLACK = [24, 28, 36];    // cool, so it stands out from the warm paper instead of turning sepia
+const BLACK = [27, 28, 31];    // barely cool, so it stands out from the warm paper instead of turning sepia
 const WHITE = [251, 248, 241];
 const glsl = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`;
 const radius = t => { // both take the slope t, negative on the far side
