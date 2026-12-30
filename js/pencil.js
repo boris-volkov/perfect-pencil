@@ -21,6 +21,10 @@
  * amount with the newest layer counting most. Averaging absorption instead of color is how
  * pigments mix: yellow over blue turns green, and black muddies whatever it touches.
  *
+ * ERASING. The eraser is sharpened like the pencil, so it leans and spreads the same way, only
+ * larger and softer. Rubbing takes away a share of the lead that is there, so a heavy mark
+ * leaves a ghost where a light one is gone.
+ *
  * All lengths are CSS pixels. Tilt is radians from vertical.
  */
 (function (root) {
@@ -48,6 +52,12 @@ const LEAD = {
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
+const RUBBER = {
+  SIZE: 2,         // how much larger than the lead
+  SOFT: 1.5,       // how much pressure widens it, see SWELL
+  LIFT: 4.5,       // how much lead a pass takes away
+  LIGHT: 1.5,      // how gentle a light touch is, see LIGHT above
+};
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
 /* The pencils. A stamp's flow carries the pencil's number: flow + 2 * number, except white,
  * which is minus the flow. Add new colors at the end so saved drawings keep theirs. */
@@ -57,8 +67,9 @@ const PENCILS = [
   { name: 'Yellow', color: [228, 172, 44], strength: 1.4 },
   { name: 'Blue', color: [36, 84, 140], strength: 1.05 },
   { name: 'White', color: [251, 248, 241], strength: 1.5 },
+  { name: 'Eraser', color: [205, 126, 116], strength: 0 },
 ];
-const WHITE = 4;
+const WHITE = 4, ERASER = 5;
 const absorb = c => `vec3(${c.map(v => (-Math.log(v / 255) / 3).toFixed(4))})`; // /3 keeps it under 1
 const glsl = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`;
 const radius = t => { // both take the slope t, negative on the far side
@@ -77,9 +88,10 @@ const TMAX = (() => { // slope where the lead reaches full width
 
 /* Contact patch for a lean and a pressure (0..1).
  * a: half length along the lean, b: half width, c: distance from tip to centre. */
-function contact(tilt, pressure) {
+function contact(tilt, pressure, pencil = 0) {
+  const rub = pencil === ERASER, size = rub ? RUBBER.SIZE : 1;
   const th = Math.min(Math.max(tilt, 0), LEAD.MAX_TILT);
-  const depth = LEAD.DEPTH * (1 + LEAD.SWELL * (pressure - 0.5)) * (LEAD.POINT + (1 - LEAD.POINT) * Math.min(1, th / (Math.PI / 6)));
+  const depth = LEAD.DEPTH * (1 + (rub ? RUBBER.SOFT : LEAD.SWELL) * (pressure - 0.5)) * (LEAD.POINT + (1 - LEAD.POINT) * Math.min(1, th / (Math.PI / 6)));
   const s = Math.sin(th), co = Math.cos(th), tc = Math.min(TMAX, Math.tan(th));
   const Y = t => height(t) * co - radius(t) * s;         // height above paper
   const X = t => height(t) * s + radius(t) * co;         // position along paper
@@ -93,7 +105,7 @@ function contact(tilt, pressure) {
   const x1 = X(t1), x2 = X(t2);
   const point = radius(edge(height, 0, TMAX, depth));    // half width of the point itself
   const b = Math.hypot(s > 0.01 ? Math.sqrt(2 * depth * radius(tc) / s) : 0, point * Math.pow(co, 6));
-  return { a: Math.max((x2 - x1) / 2, b * 0.9), b, c: (x1 + x2) / 2, t1, t2, sink: limit };
+  return { a: size * Math.max((x2 - x1) / 2, b * 0.9), b: size * b, c: size * (x1 + x2) / 2, t1, t2, sink: size * limit };
 }
 
 const push = pressure => LEAD.FAINT + 0.925 * Math.pow(Math.max(pressure, 0.01) / LEAD.FIRM, LEAD.LIGHT)
@@ -124,14 +136,14 @@ class Stroke {
     }
     this.t = p.t;
     const tilt = Math.hypot(tx, ty);
-    const k = contact(tilt, pr);
+    const k = contact(tilt, pr, this.pencil);
     // Where the patch sits. It starts at the stylus tip and reaches out under the barrel, so
     // it moves when the lean does, even with the tip still: that is how twirling the pencil
     // on one spot grinds out a dot. Sensor jitter must not do the same, so the lean used here
     // is dragged along on a short leash and ignores anything smaller.
     const L = this.lean || (this.lean = { x: tx, y: ty }), pull = Math.hypot(tx - L.x, ty - L.y);
     if (pull > LEASH) { L.x += (tx - L.x) * (1 - LEASH / pull); L.y += (ty - L.y) * (1 - LEASH / pull); }
-    const lt = Math.hypot(L.x, L.y), h = contact(lt, 0.5), off = Math.max(0, h.a - h.b) / (lt || 1);
+    const lt = Math.hypot(L.x, L.y), h = contact(lt, 0.5, this.pencil), off = Math.max(0, h.a - h.b) / (lt || 1);
     const q = { x: p.x + off * L.x, y: p.y + off * L.y, tx, ty, pr, a: k.a, b: k.b };
     if (!this.peak || q.pr >= this.peak.pr) this.peak = q;
     this.rest(q);
@@ -155,7 +167,7 @@ class Stroke {
    * less, since theirs would show as a dark wedge where the shading begins. */
   rest(q) {
     if (this.moved > q.a) return;
-    const lead = push(q.pr);
+    const lead = this.force(q.pr);
     if (lead <= this.rested) return;
     this.stamp(q, hold(q) * (1 - this.rested / lead)); this.rested = lead;
   }
@@ -181,11 +193,13 @@ class Stroke {
     this.carry = at - len; this.moved += len;
   }
 
+  force(pr) { return this.pencil === ERASER ? Math.pow(Math.max(pr, 0.01), RUBBER.LIGHT) : push(pr) * PENCILS[this.pencil].strength; }
+
   stamp(q, passes) { // passes: share of the lead that one full slide would leave
     const spread = Math.pow(q.a * q.b, 0.2);              // same force, more area: lighter
-    const force = push(q.pr) * PENCILS[this.pencil].strength;
-    const flow = 1 - Math.exp(-LEAD.DARK * force / spread * passes);
-    const bite = Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
+    const force = this.force(q.pr), rub = this.pencil === ERASER;
+    const flow = 1 - Math.exp(-(rub ? RUBBER.LIFT * force : LEAD.DARK * force / spread) * passes);
+    const bite = rub ? Math.min(1.35, 0.4 + 1.1 * Math.pow(q.pr, 0.6)) : Math.min(1.35, 0.15 + LEAD.BITE * Math.pow(q.pr, 0.6) / Math.pow(spread, 0.55));
     this.out.push(q.x, q.y, q.a, q.b, Math.atan2(q.ty, q.tx), this.pencil === WHITE ? -flow : flow + 2 * this.pencil, bite);
   }
 
@@ -231,7 +245,13 @@ void main(){ vec2 q=v/r; float p=length(q), g=max(length(q/r),1e-4);
   float h=texture(grain,at*2./${GRAIN}.).r, t=1.-fb.y;
   int id=fb.x<0.?${WHITE}:int(fb.x/2.);
   float d=(fb.x<0.?-fb.x:fb.x-2.*float(id))*cover*body*mix(1.,smoothstep(t-.6,t+.6,h),tooth);
-  o=vec4(K[id]*d,d); }`;
+  o=vec4(id==${ERASER}?vec3(0):K[id]*d,d); }`;
+/* Takes a share of the lead away: m becomes m * keep. The eraser's stamps are gathered first,
+ * and 1 - keep builds up in alpha exactly as lead does. */
+const WIPE_FS = `#version 300 es
+precision highp float; uniform sampler2D ink, rub; out vec4 o;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 lead=texelFetch(ink,p,0); float keep=1.-texelFetch(rub,p,0).a;
+  float c=1.-pow(max(1.-lead.a,.0005),keep); o=keep>.9999?lead:vec4(lead.rgb*c/max(lead.a,1e-5),c); }`;
 const PAGE_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 uv;
 void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`;
@@ -266,7 +286,7 @@ class Engine {
       gl.linkProgram(p);
       return { p, u: n => gl.getUniformLocation(p, n) };
     };
-    this.stampProg = build(STAMP_VS, STAMP_FS); this.pageProg = build(PAGE_VS, PAGE_FS);
+    this.stampProg = build(STAMP_VS, STAMP_FS); this.pageProg = build(PAGE_VS, PAGE_FS); this.wipeProg = build(PAGE_VS, WIPE_FS);
     const quad = gl.createBuffer();
     this.instances = gl.createBuffer();
     const corners = () => {
@@ -288,7 +308,7 @@ class Engine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, GRAIN, GRAIN, 0, gl.RED, gl.UNSIGNED_BYTE, this.grain || (this.grain = makeGrain(GRAIN)));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    this.live = this.base = this.saved = null;
+    this.live = this.base = this.saved = this.rubbed = this.under = null;
   }
 
   target() {
@@ -308,15 +328,20 @@ class Engine {
     if (!w || !h || (!force && w === this.w && h === this.h && d === this.dpr)) return;
     Object.assign(this, { w, h, dpr: d, W: Math.round(w * d), H: Math.round(h * d) });
     this.canvas.width = this.W; this.canvas.height = this.H;
-    for (const t of [this.live, this.base, this.saved]) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fb); }
+    for (const t of [this.live, this.base, this.saved, this.rubbed, this.under]) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fb); }
+    this.rubbed = this.under = null; // made when the eraser is first used
     this.live = this.target(); this.base = this.target(); this.saved = this.target();
     this.rebuild();
   }
 
   stamps(data, to) {
     if (!data.length || this.lost) return;
+    if (data[5] >= 2 * ERASER) return this.erase(data, to || this.live);
+    this.lay(data, to || this.live);
+  }
+  lay(data, to) {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, (to || this.live).fb); gl.viewport(0, 0, this.W, this.H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, this.W, this.H);
     gl.useProgram(this.stampProg.p); gl.bindVertexArray(this.stampVao);
     gl.uniform2f(this.stampProg.u('page'), this.w, this.h);
     gl.uniform1f(this.stampProg.u('dpr'), this.dpr); gl.uniform1i(this.stampProg.u('grain'), 1);
@@ -325,6 +350,29 @@ class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // adds up lead, see LAYERING
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / N);
     gl.disable(gl.BLEND); this.dirty = true;
+  }
+
+  erase(data, to) {
+    const gl = this.gl;
+    if (!this.rubbed) { this.rubbed = this.target(); this.under = this.target(); }
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; // only the part of the page being rubbed
+    for (let i = 0; i < data.length; i += N) {
+      const r = Math.max(data[i + 2], data[i + 3]) + 2;
+      x0 = Math.min(x0, data[i] - r); x1 = Math.max(x1, data[i] + r); y0 = Math.min(y0, data[i + 1] - r); y1 = Math.max(y1, data[i + 1] + r);
+    }
+    x0 = Math.max(0, Math.floor(x0 * this.dpr)); y0 = Math.max(0, Math.floor(y0 * this.dpr));
+    x1 = Math.min(this.W, Math.ceil(x1 * this.dpr)); y1 = Math.min(this.H, Math.ceil(y1 * this.dpr));
+    if (x1 <= x0 || y1 <= y0) return;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.rubbed.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.lay(data, this.rubbed);
+    this.copy(to, this.under); // blits are scissored too
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.useProgram(this.wipeProg.p); gl.bindVertexArray(this.pageVao);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.rubbed.tex);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.under.tex);
+    gl.uniform1i(this.wipeProg.u('ink'), 0); gl.uniform1i(this.wipeProg.u('rub'), 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.SCISSOR_TEST); this.dirty = true;
   }
 
   copy(from, to) {
@@ -380,12 +428,12 @@ function drawTip(canvas, tilt, pressure, pencil = 0) { // drawn at actual size w
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT), s = Math.sin(th), c = Math.cos(th);
-  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.24, lead = `rgb(${PENCILS[pencil].color})`;
+  const g = canvas.getContext('2d'), S = w / 250 * (pencil === ERASER ? RUBBER.SIZE : 1), th = Math.min(tilt, LEAD.MAX_TILT), s = Math.sin(th), c = Math.cos(th);
+  const k = contact(th, pressure, pencil), size = pencil === ERASER ? RUBBER.SIZE : 1, floor = h * 0.72, ox = w * 0.24, lead = `rgb(${PENCILS[pencil].color})`;
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#97a1ac'; g.fillRect(0, 0, w, h);
   g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
-  const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
+  const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink / size)];
   const trace = pts => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); };
   const side = (a, b) => Array.from({ length: 49 }, (_, i) => { const t = a + (b - a) * i / 48; return [radius(t), height(t)]; });
   const R = LEAD.RMAX, top = height(TMAX);
@@ -393,10 +441,10 @@ function drawTip(canvas, tilt, pressure, pencil = 0) { // drawn at actual size w
   trace(side(-TMAX, TMAX)); g.fillStyle = lead; g.fill();
   trace([[0, 0], [0, top + 300]]); g.strokeStyle = pencil ? 'rgba(20,22,28,.5)' : '#8b8c91'; g.lineWidth = 1.5; g.stroke(); // its angle
   trace(side(k.t1, k.t2)); g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(); // touching
-  g.beginPath(); g.ellipse(ox + S * k.c, (floor + h) / 2 + 1, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fillStyle = lead; g.fill(); // the mark it makes
+  g.beginPath(); g.ellipse(ox + S * k.c / size, (floor + h) / 2 + 1, Math.max(k.a * S / size, 1), Math.max(k.b * S / size, 1), 0, 0, 7); g.fillStyle = lead; g.fill(); // the mark it makes
   return k;
 }
 
-root.Pencil = { LEAD, PAPER, PENCILS, contact, ink, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, RUBBER, PAPER, PENCILS, ERASER, contact, ink, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);

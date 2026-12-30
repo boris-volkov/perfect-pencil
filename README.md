@@ -1,6 +1,6 @@
 # Perfect Pencil
 
-A drawing app with one tool, and a trainer that grades your lines.
+A drawing app with a pencil and an eraser, and a trainer that grades your lines.
 
 Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.html`, or serve the folder.
 
@@ -9,6 +9,8 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.h
 The lead is a solid of revolution with a sharp tip and flaring sides, defined by how fast the touching point travels up the side as you lean. The paper is slightly soft, which is why a pencil this slim can leave such a wide mark. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
 
 Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps black and white). Layers mix like pigment, with the newest showing most: yellow over blue turns green.
+
+The eraser (E, or turn the stylus over) is sharpened like the pencil: upright it picks out a fine line, laid down it clears a wide band. It is twice the size of the lead and softer, so pressing widens it more. Each pass takes away a share of the lead that is there, so a heavy mark leaves a ghost that needs another pass.
 
 Works best with a pressure and tilt stylus. With a mouse, hold Shift to lay the pencil on its side.
 
@@ -39,6 +41,7 @@ Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to u
 
 | Want to change | Look at |
 | --- | --- |
+| The eraser: size, softness, how much a pass lifts, how gentle a light touch is | `RUBBER` in `js/pencil.js`: `SIZE`, `SOFT`, `LIFT`, `LIGHT` |
 | Tip shape, darkness, layering, paper texture | `LEAD` in `js/pencil.js` |
 | Paper and pencil colors | `PAPER` and `PENCILS` in `js/pencil.js` |
 | How harsh the grader is | `HARSH` in `js/grade.js` |

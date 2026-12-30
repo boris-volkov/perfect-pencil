@@ -6,10 +6,10 @@ const { Engine, Stroke, contact, ink, drawTip } = Pencil;
 const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector('#tip canvas');
 const RED = '#b8141e', GUIDE = '#26486b', LEAD = '#1c1d20';
 let engine, mode = 'draw', chosen = 0;
-const RACK = [0, 4, 1, 2, 3]; // the order the pencils are shown in
+const { ERASER } = Pencil, RACK = [0, 4, 1, 2, 3, ERASER]; // the order the pencils are shown in
 try { chosen = Number(localStorage.getItem('perfect-pencil-lead') ?? (localStorage.getItem('perfect-pencil-white') === '1' ? 4 : 0)); } catch (e) {}
 if (!Pencil.PENCILS[chosen]) chosen = 0;
-const inHand = () => mode === 'draw' ? chosen : 0; // practice is graded in black
+const inHand = () => mode === 'draw' ? (pen.flip ? ERASER : chosen) : 0; // practice is graded in black
 document.documentElement.style.setProperty('--paper', `rgb(${Pencil.PAPER})`);
 
 const toast = text => {
@@ -77,7 +77,7 @@ for (const key in prefs) {
 wear();
 
 /* ---- pen -------------------------------------------------------------------------- */
-const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true, over: null, firm: 0.5 };
+const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true, over: null, firm: 0.5, flip: false };
 
 function read(e) { // one pointer sample -> what the pencil needs
   const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -101,13 +101,16 @@ function read(e) { // one pointer sample -> what the pencil needs
   return p;
 }
 
+/* Turning the stylus over puts the eraser in your hand. The browser only says so while it
+ * touches, so a hovering pen is taken to be the end that touched last, until it goes away. */
+const flip = on => { if (pen.flip !== on) { pen.flip = on; pen.stale = true; } };
 const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; };
 
 paper.addEventListener('pointerdown', start);
 function start(e) {
   settings(false);
   if (pen.active && (pen.active.type === 'pen' || pen.active.id === e.pointerId)) { log.say('last stroke never ended'); finish({ type: 'lost', pointerId: pen.active.id, timeStamp: e.timeStamp }); }
-  if (pen.active || e.button > 0) return log.say('ignored: ' + (pen.active ? 'busy' : 'other button'));
+  if (pen.active || (e.button > 0 && e.button !== 5)) return log.say('ignored: ' + (pen.active ? 'busy' : 'other button'));
   if (e.pointerType === 'pen') pen.seen = true;
   else if (e.pointerType === 'touch' && pen.seen) {
     // a palm, unless the pen was just hovering right here: a hard, fast landing can be mislabelled
@@ -115,6 +118,8 @@ function start(e) {
     if (!near) return log.say('ignored: palm');
     log.say('touch taken as pen');
   }
+  flip(e.pointerType === 'pen' && !!(e.buttons & 32));
+  if (pen.flip && mode === 'practice') return toast('That is the eraser end. Turn the pen over.');
   e.preventDefault();
   if (document.activeElement) document.activeElement.blur();
   window.focus(); // beside a chat the keyboard is elsewhere, and the shortcuts would go there
@@ -242,13 +247,14 @@ paper.addEventListener('pointermove', e => {
     log.say('lifted without a pointerup'); finish({ type: 'lost', pointerId: e.pointerId, timeStamp: e.timeStamp });
   }
   if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }
-  else if (e.pointerType === 'pen' && e.pressure > 0 && e.buttons & 1) { log.say('no pointerdown: started here'); start(e); }
+  else if (e.pointerType === 'pen' && e.pressure > 0 && e.buttons & 33) { log.say('no pointerdown: started here'); start(e); }
   else if (e.pointerType !== 'touch') { // the pencil window follows a hovering pen
+    if (pen.over && e.timeStamp - pen.over.t > 600) flip(false);
     const p = read(e); note(p); pen.over = p; if (e.pointerType === 'pen') pen.hover = { x: e.clientX, y: e.clientY, t: e.timeStamp };
   }
 });
 
-paper.addEventListener('pointerleave', () => { pen.over = null; });
+paper.addEventListener('pointerleave', () => { pen.over = null; if (!pen.active) flip(false); });
 
 const join = list => {
   const out = new Float32Array(list.reduce((n, d) => n + d.length, 0));
@@ -326,13 +332,14 @@ function redo() {
   const s = !pen.active && page.redo.pop();
   if (s) { engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
 }
-$('lead').innerHTML = RACK.map((id, i) => { const { name, color } = Pencil.PENCILS[id];
-  return `<button data-pencil="${id}" title="${name} (${i + 1})" aria-label="${name}"><i style="background:rgb(${color})"></i></button>`; }).join('');
+$('lead').innerHTML = RACK.map((id, i) => { const { name, color } = Pencil.PENCILS[id], key = id === ERASER ? 'E' : i + 1;
+  return `<button data-pencil="${id}" title="${name} (${key})" aria-label="${name}" class="${id === ERASER ? 'eraser' : ''}"><i style="background:rgb(${color})"></i></button>`; }).join('');
 function pick(id) {
   if (pen.active) return;
+  if (id === ERASER && chosen !== ERASER) pick.back = chosen;
   chosen = id; pen.stale = true;
   for (const b of document.querySelectorAll('#lead button')) b.setAttribute('aria-pressed', Number(b.dataset.pencil) === id);
-  try { localStorage.setItem('perfect-pencil-lead', id); } catch (e) {}
+  if (id !== ERASER) try { localStorage.setItem('perfect-pencil-lead', id); } catch (e) {} // always open with a pencil
 }
 for (const b of document.querySelectorAll('#lead button')) b.onclick = () => pick(Number(b.dataset.pencil));
 $('undo').onclick = undo; $('redo').onclick = redo;
@@ -618,7 +625,8 @@ addEventListener('keydown', e => {
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
+    if (e.key.toLowerCase() === 'e') pick(chosen === ERASER ? pick.back || 0 : ERASER);
+    else if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
     else if (RACK[e.key - 1] !== undefined) pick(RACK[e.key - 1]);
   }
   if (mode === 'practice' && Practice.graded && e.target.tagName !== 'BUTTON') {
@@ -649,7 +657,7 @@ function calm(now) {
   const e = 1 - Math.exp(-dt / CALM.EASE);
   g.tilt += (g.toTilt - g.tilt) * e; g.pressure += (g.toPressure - g.pressure) * e;
   drawTip(tipCanvas, g.tilt, g.pressure, inHand());
-  const k = contact(g.toTilt, g.toPressure), f = v => v < 10 ? v.toFixed(1) : Math.round(v), set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+  const k = contact(g.toTilt, g.toPressure, inHand()), f = v => v < 10 ? v.toFixed(1) : Math.round(v), set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
   set('tilt', Math.round(g.toTilt * 180 / Math.PI) + '°');
   set('press', g.toPressure ? `${Math.max(5, Math.round(g.toPressure * 20) * 5)}% pressure` : 'hovering');
   set('mark', `${f(k.a * 2)} × ${f(k.b * 2)} px`);
@@ -665,9 +673,10 @@ function shadow(now) {
   const tilt = pen.shift && p.pressure ? pen.tilt : p.tilt, tx = tilt * Math.cos(p.az), ty = tilt * Math.sin(p.az);
   const e = s.on ? 1 - Math.exp(-Math.min(100, now - s.t) / 40) : 1; // settle the tilt sensor, but never lag the position
   s.x += (tx - s.x) * e; s.y += (ty - s.y) * e; s.t = now;
-  const lean = Math.hypot(s.x, s.y), k = contact(lean, pen.firm), h = contact(lean, 0.5), off = Math.max(0, h.a - h.b) / (lean || 1);
+  const lean = Math.hypot(s.x, s.y), tool = inHand(), k = contact(lean, pen.firm, tool), h = contact(lean, 0.5, tool), off = Math.max(0, h.a - h.b) / (lean || 1);
   el.style.transform = `translate(${p.x + off * s.x}px, ${p.y + off * s.y}px) rotate(${Math.atan2(s.y, s.x)}rad) scale(${k.a}, ${k.b})`;
-  el.style.opacity = 0.3 + 0.5 * Math.max(0, 1 - k.b / 2.5); // a fine point is drawn darker, or it would be lost
+  el.className = tool === ERASER ? 'eraser' : ''; // light, to show over the marks it is about to take
+  el.style.opacity = tool === ERASER ? 0.6 : 0.3 + 0.5 * Math.max(0, 1 - k.b / 2.5); // a fine point is drawn darker, or it would be lost
   if (!s.on) { s.on = true; el.hidden = false; }
 }
 
