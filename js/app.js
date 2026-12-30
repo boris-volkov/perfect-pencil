@@ -7,6 +7,7 @@ const paper = $('paper'), marks = $('marks'), tipCanvas = document.querySelector
 const RED = '#c8232c', GUIDE = '#2f9fc4', LEAD = '#232226';
 const HOVER = true; // a pen held just above the page leaves the faintest mark
 let engine, mode = 'draw';
+document.documentElement.style.setProperty('--paper', `rgb(${Pencil.PAPER})`);
 
 const toast = text => {
   $('toast').textContent = text; $('toast').classList.add('on');

@@ -41,6 +41,7 @@ const LEAD = {
   BITE: 1.25,      // how deep pressure reaches into the paper grain
   TOOTH: 0.35,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
+const PAPER = [243, 236, 221]; // red, green, blue, 0..255
 const radius = t => { // both take the slope t, negative on the far side
   const u = Math.abs(t), n = LEAD.FLARE;
   return Math.sign(t) * (LEAD.TIP * u + LEAD.BODY * u * u / 2 + LEAD.SIDE * Math.pow(u, n + 1) / (n + 1));
@@ -191,7 +192,7 @@ const PAGE_FS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
 void main(){ float m=-log(max(1.-texture(ink,uv).r,.0005))*layer.x, k=layer.y-1.;
   float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
-  vec3 paper=vec3(.968,.966,.955)+(h-.5)*.006;
+  vec3 paper=vec3(${PAPER.map(v => (v / 255).toFixed(4))})+(h-.5)*.006;
   o=vec4(mix(paper,vec3(.115,.112,.12),d*.98),1); }`;
 
 class Engine {
@@ -332,7 +333,7 @@ function drawTip(canvas, tilt, pressure) {
   const floor = h * 0.72, ox = w * 0.12 + (1 - s) * w * 0.3;
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#a9dcec'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#f7f6f3'; g.fillRect(0, floor, w, h);
+  g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
   const at = (r, z) => [ox + S * (r * c + z * s), floor - S * (z * c - r * s - k.sink)];
   const on = t => [radius(t), height(t)];
   const shape = (pts, fill) => {
@@ -363,6 +364,6 @@ function drawTip(canvas, tilt, pressure) {
   return k;
 }
 
-root.Pencil = { LEAD, contact, ink, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, PAPER, contact, ink, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);

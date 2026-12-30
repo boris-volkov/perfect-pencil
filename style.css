@@ -1,5 +1,5 @@
-/* White paper, graphite, non-photo blue for guides, red pencil for corrections. */
-:root { color-scheme: light; --paper: #f7f6f3; --lead: #232226; --soft: #5d5b63; --blue: #a9dcec; --guide: #2f9fc4; --red: #c8232c; }
+/* Warm paper, graphite, non-photo blue for guides, red pencil for corrections. */
+:root { color-scheme: light; --paper: #f3ecdd; --lead: #232226; --soft: #5d5b63; --blue: #a9dcec; --guide: #2f9fc4; --red: #c8232c; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { background: var(--paper); color: var(--lead); font: 500 16px/1.4 Barlow, system-ui, sans-serif;
