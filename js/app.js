@@ -38,6 +38,27 @@ function openStore() {
   } catch (e) { /* private browsing: the page just is not kept */ }
 }
 
+/* ---- event recorder (press D) ---------------------------------------------------------------
+ * What the browser really sent, for working out why a mark went missing. */
+const log = {
+  lines: [], said: [], t: 0,
+  add(e) {
+    const kind = e.pointerType ? `${e.type.replace('pointer', '')} ${e.pointerType}` : e.type, hover = e.type === 'pointermove' && !pen.active && !(e.pressure > 0), last = this.lines[this.lines.length - 1];
+    if (hover && last && last.hover) { last.n++; last.t1 = e.timeStamp; return; }
+    const many = e.type === 'pointermove' && e.getCoalescedEvents ? e.getCoalescedEvents().length : 0, dt = Math.round(e.timeStamp - this.t); this.t = e.timeStamp;
+    this.lines.push({ hover, n: 1, text: hover ? 'hover' : `+${String(dt).padStart(4)} ms  ${kind.padEnd(12)} ${Math.round(e.clientX ?? -1)},${Math.round(e.clientY ?? -1)}` + (e.pressure === undefined ? '' : `  p ${e.pressure.toFixed(2)}  btn ${e.button}/${e.buttons}`) + (many > 1 ? `  x${many}` : '') });
+    if (this.lines.length > 220) this.lines.shift();
+  },
+  say(text) { this.lines.push({ text: '        -> ' + text }); },
+  show() {
+    const held = pen.held ? `First ${Math.round(pen.held.px)} px (${Math.round(pen.held.ms)} ms) of the last long stroke were held back.\n` : '';
+    $('events').value = `${navigator.userAgent}\nscreen x${devicePixelRatio}, ${innerWidth} x ${innerHeight}\n${held}\n` + this.lines.map(l => l.hover ? `        hover x${l.n}` : l.text).join('\n');
+    $('log').hidden = false; $('events').scrollTop = 1e9;
+  },
+};
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'mousedown', 'click', 'contextmenu'])
+  paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
+
 /* ---- pen -------------------------------------------------------------------------- */
 const pen = { active: null, seen: false, shift: false, tilt: 35 * Math.PI / 180, pressure: 0.5, stale: true };
 
@@ -65,10 +86,17 @@ function read(e) { // one pointer sample -> what the pencil needs
 
 const note = p => { pen.tilt = p.tilt; pen.pressure = p.pressure; };
 
-paper.addEventListener('pointerdown', e => {
-  if (pen.active || e.button > 0) return;
+paper.addEventListener('pointerdown', start);
+function start(e) {
+  if (pen.active && (pen.active.type === 'pen' || pen.active.id === e.pointerId)) { log.say('last stroke never ended'); finish({ type: 'lost', pointerId: pen.active.id, timeStamp: e.timeStamp }); }
+  if (pen.active || e.button > 0) return log.say('ignored: ' + (pen.active ? 'busy' : 'other button'));
   if (e.pointerType === 'pen') pen.seen = true;
-  else if (e.pointerType === 'touch' && pen.seen) return; // palm
+  else if (e.pointerType === 'touch' && pen.seen) {
+    // a palm, unless the pen was just hovering right here: a hard, fast landing can be mislabelled
+    const h = pen.hover, near = h && e.timeStamp - h.t < 400 && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 60;
+    if (!near) return log.say('ignored: palm');
+    log.say('touch taken as pen');
+  }
   e.preventDefault();
   if (document.activeElement) document.activeElement.blur();
   if (mode === 'practice' && !Practice.begin()) return;
@@ -77,7 +105,7 @@ paper.addEventListener('pointerdown', e => {
   pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(inHand()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
   if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
-});
+}
 
 /* Lifting. The same thing backwards: as the pen leaves the surface its pressure collapses, and
  * every line used to fade out. If it fell from firm to nothing this quickly it was only a lift,
@@ -103,8 +131,10 @@ function record(p, type) {
 function feed(e) {
   const a = pen.active, list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const s of list.length ? list : [e]) {
-    if (a.last && s.timeStamp < a.last.t) continue; // already drawn from an early channel, see below
+    // Older than what is drawn: already taken from an early channel (see below), or not touching yet.
+    if (a.last && s.timeStamp < a.last.t && (a.early || !(s.pressure > 0))) continue;
     const p = read(s);
+    if (a.last) p.t = Math.max(p.t, a.last.t + 0.01);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
     if (a.landing) a.landing.all.push(p); else { a.stroke.add(p); a.points.push(p); }
     a.raw.push(record(p, a.type)); a.last = p; note(p);
@@ -186,8 +216,14 @@ function bridge(a, now) {
 function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
 
 paper.addEventListener('pointermove', e => {
+  if (pen.active && e.pointerType === 'pen' && e.pointerId === pen.active.id && !e.buttons && !(e.pressure > 0)) {
+    log.say('lifted without a pointerup'); finish({ type: 'lost', pointerId: e.pointerId, timeStamp: e.timeStamp });
+  }
   if (pen.active) { if (e.pointerId === pen.active.id) { if (strayed(pen.active, e) > 0.5) pen.active.moves++; feed(e); } }
-  else if (e.pointerType !== 'touch') note(read(e)); // the pencil window follows a hovering pen
+  else if (e.pointerType === 'pen' && e.pressure > 0 && e.buttons & 1) { log.say('no pointerdown: started here'); start(e); }
+  else if (e.pointerType !== 'touch') { // the pencil window follows a hovering pen
+    note(read(e)); if (e.pointerType === 'pen') pen.hover = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  }
 });
 
 const join = list => {
@@ -201,15 +237,16 @@ const join = list => {
  * or report it frozen at the landing point, which turned short strokes into dots. Until
  * real movement arrives, take it from the raw channels. If none ever did, draw to where the
  * pen came up. Only then, and only nearby: a late pointerup can already be at the next line. */
-const SLOP = 30; // px
+const SLOP = 45; // px
 const strayed = (a, e) => Math.hypot(e.clientX - a.raw[0].x, e.clientY - a.raw[0].y);
 paper.addEventListener('pointerrawupdate', e => {
   const a = pen.active;
-  if (a && !a.moves && e.pointerId === a.id) feed(e);
+  if (a && !a.moves && e.pointerId === a.id) { a.early = true; feed(e); }
 });
 paper.addEventListener('touchmove', e => {
   const a = pen.active, t = e.changedTouches[0];
   if (!a || a.moves || !t || !a.last) return;
+  a.early = true;
   feed({ clientX: t.clientX, clientY: t.clientY, timeStamp: e.timeStamp, pointerType: a.type, pressure: t.force || a.last.pressure,
     altitudeAngle: t.altitudeAngle ?? Math.PI / 2 - a.last.tilt, azimuthAngle: t.azimuthAngle ?? a.last.az });
 }, { passive: true });
@@ -226,10 +263,12 @@ function reach(a, e) {
 function finish(e) {
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
+  // a quick dab may give only its landing, with next to no pressure in it: assume a light hand, not nothing
+  if (a.landing && a.landing.all.length < 3) for (const p of a.landing.all) p.pressure = Math.max(p.pressure, 0.35);
   if (a.landing) land(a);
   if (a.type === 'pen') level(a);
   if (e.type === 'pointerup') reach(a, e);
-  a.stroke.end(); flush(a); pen.active = null;
+  a.stroke.end(); flush(a); pen.active = null; log.say(`stroke: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure`);
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data);
   const s = { id: ++page.seq, data };
@@ -509,6 +548,8 @@ const Practice = (() => {
   $('speed').addEventListener('pointerleave', () => { probe = null; $('probe').textContent = ''; graph(); overlay(); });
 
   $('next').onclick = () => next();
+  $('close-log').onclick = () => { $('log').hidden = true; };
+  $('copy-log').onclick = async () => { try { await navigator.clipboard.writeText($('events').value); toast('Copied.'); } catch (e) { $('events').select(); toast('Selected. Press Ctrl or Cmd + C.'); } };
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
   for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
   return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; } };
@@ -528,10 +569,10 @@ function setMode(m) {
 $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () => setMode('practice');
 
 addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) $('log').hidden ? log.show() : ($('log').hidden = true);
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    if (e.key.toLowerCase() === 'd' && pen.held) toast(`The browser held back the first ${Math.round(pen.held.px)} px (${Math.round(pen.held.ms)} ms) of that stroke.`);
     if (e.key.toLowerCase() === 'x') pick(chosen === 4 ? 0 : 4);
     else if (RACK[e.key - 1] !== undefined) pick(RACK[e.key - 1]);
   }
