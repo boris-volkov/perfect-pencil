@@ -65,6 +65,16 @@ const DRILLS = {
       return { path: r.path, closed: true, hints: [0, 45, 90, 135].map(i => r.path[i]) };
     },
   },
+  axis: {
+    name: 'Axes', how: 'The line is the short axis. Draw an ellipse across it, as long as you like.',
+    make(level, box) {
+      const b = Math.min(box.w, box.h) * (0.09 + 0.012 * level) * rand(0.85, 1);
+      const rot = pick([0, Math.PI / 2]) + rand(-1, 1) * Math.PI / 4 * Math.min(1, level / 4);
+      // a stand-in length, to keep clear of the edges; the grader swaps in the length you drew
+      const { path } = place(Grade.ellipsePath({ x: 0, y: 0, a: b * 1.9, b, rot }), box);
+      return { path, closed: true, hidden: true, slack: 2.2 - 0.12 * level, hints: [], axis: [path[45], path[135]] };
+    },
+  },
   curve: {
     name: 'Curves', how: 'Follow the curve in one stroke.',
     make(level, box) {

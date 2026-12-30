@@ -133,20 +133,28 @@ function grade(raw, target) {
   const m = motion(raw);
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
 
-  const mine = evenly(raw, 240), goal = evenly(target.path, 240);
+  const mine = evenly(raw, 240);
+  if (target.axis) {
+    target = onAxis(target, mine);
+    if (!target) return { reject: 'That is not an ellipse yet. Go all the way around.' };
+  }
+  const goal = evenly(target.path, 240);
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   const error = Math.max(rms(hits.map(h => h.d)), rms(goal.map(q => nearest(q, mine).d)));
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * target.size) * (target.slack || 1); // slack: the target was not shown
   const accuracy = 100 * Math.exp(-((error / tol) ** 1.25));
 
-  const { found: dips, level: water } = hesitations(m, goal, target.closed);
+  // Judge flow against the ellipse you did draw, so a misplaced one is not marked down twice.
+  const own = target.closed && ellipseOf(mine), ref = own ? evenly(ellipsePath(own), 240) : goal;
+  const near = own ? mine.map(q => nearest(q, ref)) : hits;
+  const { found: dips, level: water } = hesitations(m, ref, target.closed);
   const cost = d => HARSH.STOP * (Math.max(0, d - HARSH.DIP) / (1 - HARSH.DIP)) ** 1.2;
   const continuity = 100 * dips.reduce((k, d) => k * (1 - cost(d.loss)), 1);
 
   // wobble: the fast-changing part of the sideways error
   const side = mine.map((q, i) => {
-    const h = hits[i], a = goal[h.i - 1], b = goal[h.i], l = dist(a, b) || 1;
+    const h = near[i], a = ref[h.i - 1], b = ref[h.i], l = dist(a, b) || 1;
     return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
   const slow = blur(side, 240 * 0.05 * Math.min(1, target.length / total));
@@ -155,8 +163,21 @@ function grade(raw, target) {
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
   const score = Math.round(accuracy ** HARSH.WEIGHT * flow ** (1 - HARSH.WEIGHT));
-  return { score, letter: letter(score), accuracy, flow, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
+  return { target, score, letter: letter(score), accuracy, flow, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
     note: diagnose(target, mine, error), flowNote: flowNote(dips, m, wobble, steady) };
+}
+
+const ellipsePath = ({ x, y, a, b, rot }) => Array.from({ length: 181 }, (_, i) => {
+  const u = a * Math.cos(i * Math.PI / 90), v = b * Math.sin(i * Math.PI / 90);
+  return { x: x + u * Math.cos(rot) - v * Math.sin(rot), y: y + u * Math.sin(rot) + v * Math.cos(rot) };
+});
+
+/* Only the short axis was given: the target is the true ellipse across it, at the length you drew. */
+function onAxis(target, mine) {
+  const [p, q] = target.axis, b = dist(p, q) / 2, M = ellipseOf(mine);
+  if (!M) return null;
+  const path = ellipsePath({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.max(1.05 * b, M.a), b, rot: Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2 });
+  return { ...target, path, length: lengthOf(path) };
 }
 
 /* The ellipse with the same area moments as a closed stroke, however many laps. */
@@ -195,6 +216,9 @@ function diagnose(target, mine, error) {
     const E = 2 * (M.a - T.a), S = 2 * (M.b - T.b), dx = T.x - M.x, dy = T.y - M.y;
     let turn = (T.rot - M.rot) * 180 / Math.PI; turn -= 180 * Math.round(turn / 180);
     const gap = Math.min(...mine.slice(-60).map(q => dist(q, mine[0])));
+    if (target.axis && Math.abs(turn) > 45) return 'Too narrow. The given line has to stay the shorter axis.';
+    const own = ellipsePath(M), uneven = Math.sqrt(mine.reduce((s, q) => s + nearest(q, own).d ** 2, 0) / mine.length);
+    faults.push([uneven, `Not a true ellipse: it is lopsided by about ${px(uneven)}.`]);
     faults.push([Math.abs(E) / 2, `It is ${px(E)} too ${E > 0 ? 'long' : 'short'}.`]);
     faults.push([Math.abs(S) / 2, `It is ${px(S)} too ${S > 0 ? 'fat' : 'thin'}.`]);
     faults.push([Math.hypot(dx, dy), `It should sit ${Math.abs(dx) > Math.abs(dy) ? way(dx, 'further left', 'further right') : way(dy, 'higher', 'lower')}.`]);
@@ -219,6 +243,6 @@ function flowNote(dips, m, wobble, steady) {
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
-root.Grade = { HARSH, grade, letter, motion, evenly, nearest, lengthOf };
+root.Grade = { HARSH, ellipsePath, grade, letter, motion, evenly, nearest, lengthOf };
 if (typeof module !== 'undefined') module.exports = root.Grade;
 })(typeof window === 'undefined' ? globalThis : window);

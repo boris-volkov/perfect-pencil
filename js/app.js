@@ -158,7 +158,7 @@ function sample() { // first visit: one stroke that goes from upright to laid do
 const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 75;
   const fresh = () => ({ level: 1, pips: 0, best: 0, streak: 0, scores: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), curve: fresh(), cube: fresh(), axis: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
@@ -176,7 +176,7 @@ const Practice = (() => {
   function show(extra) {
     const s = save[save.kind];
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === save.kind);
-    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = save.kind === 'cube';
+    $('level').textContent = `Level ${s.level}`; $('hints').checked = save.hints; $('hints').parentNode.hidden = !!target.hidden;
     $('pips').innerHTML = [0, 1, 2].map(i => `<i class="${i < s.pips ? 'on' : ''}"></i>`).join('');
     $('pips').title = `${PASS} or better three times moves you up`;
     $('ready').hidden = !!result; $('result').hidden = !result;
@@ -220,8 +220,12 @@ const Practice = (() => {
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
     if (target.faces) drawCube(g);
+    if (target.axis) {
+      const [a, b] = target.axis;
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); dot(a, 4, GUIDE); dot(b, 4, GUIDE);
+    }
     if (target.hidden ? result : !save.hints || result) {
-      g.globalAlpha = 0.75; g.beginPath(); target.path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
+      g.globalAlpha = 0.75; g.beginPath(); (result ? result.target : target).path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
     }
     if (!target.hidden && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
     if (!result) return;
