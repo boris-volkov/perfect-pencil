@@ -449,15 +449,15 @@ const Practice = (() => {
     $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
   }
 
-  const FLASH = 550, AHEAD = 60; // ms the score stays before it fades, and px past the end of the stroke
-  function flash(raw, score) { // where the stroke was heading, since the eye is already going there
+  const FLASH = 550, AHEAD = 60, ASIDE = 60; // ms the score stays before it fades, px past the end of the stroke, px away from the leaning pencil
+  function flash(raw, score) { // where the stroke was heading, since the eye is already going there, but off the path the pencil follows through on
     const f = $('flash'), n = raw.length - 1, p = raw[n], area = box();
     f.textContent = score; f.className = 'on';
     let i = n, run = 0; while (i > 0 && run < 60) { run += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); i--; }
     const going = Math.atan2(p.y - raw[i].y, p.x - raw[i].x), hand = Math.atan2(p.ly, p.lx), w = f.offsetWidth / 2, h = f.offsetHeight / 2;
-    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w; return { x: p.x + r * c, y: p.y + r * s }; };
+    const spot = a => { const c = Math.cos(a), s = Math.sin(a), r = AHEAD + w; return { x: p.x + r * c - ASIDE * Math.cos(hand), y: p.y + r * s - ASIDE * Math.sin(hand) }; };
     // turn aside as little as possible if the hand is in the way or the page ends there
-    const clear = a => { const q = spot(a); return Math.cos(a - hand) < 0.6 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
+    const clear = a => { const q = spot(a), x = q.x - p.x, y = q.y - p.y; return Math.hypot(x, y) > w + 40 && Math.cos(Math.atan2(y, x) - hand) < 0.4 && q.x - w > area.x - 20 && q.x + w < innerWidth - 8 && q.y - h > area.y - 20 && q.y + h < innerHeight - 8; };
     let a = going;
     for (let d = 0; d <= 180; d += 10) { const side = [1, -1].map(k => going + k * d * Math.PI / 180).find(clear); if (side !== undefined) { a = side; break; } }
     const q = spot(a); f.style.transform = `translate(${q.x - w}px, ${q.y - h}px)`;
