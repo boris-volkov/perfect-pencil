@@ -32,7 +32,7 @@ Keys: Space for the next target, R to clear the sheet and retry, Ctrl/Cmd+Z to u
 | Want to change | Look at |
 | --- | --- |
 | Tip shape, darkness, layering, paper texture | `LEAD` in `js/pencil.js` |
-| Paper color | `PAPER` in `js/pencil.js` |
+| Paper and pencil colors | `PAPER`, `BLACK`, `WHITE` in `js/pencil.js` |
 | How harsh the grader is | `HARSH` in `js/grade.js` |
 | Target shapes and difficulty | `js/drills.js` |
 

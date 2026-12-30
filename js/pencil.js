@@ -49,6 +49,9 @@ const LEAD = {
   TOOTH: 0.45,     // paper texture: 0 = perfectly smooth, 1 = rough
 };
 const PAPER = [186, 178, 165]; // red, green, blue, 0..255
+const BLACK = [43, 36, 31];    // both leads lean toward the warmth of the paper
+const WHITE = [249, 243, 231];
+const glsl = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`;
 const radius = t => { // both take the slope t, negative on the far side
   const u = Math.abs(t), n = LEAD.FLARE;
   return Math.sign(t) * (LEAD.TIP * u + LEAD.BODY * u * u / 2 + LEAD.SIDE * Math.pow(u, n + 1) / (n + 1));
@@ -218,9 +221,9 @@ const PAGE_FS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
 void main(){ vec2 lead=texture(ink,uv).rg; float all=lead.r+lead.g, m=-log(max(1.-all,.0005))*layer.x, k=layer.y-1.;
   float d=k<.01?1.-exp(-m):1.-pow(1.+k*m,-1./k), h=texture(grain,uv*page*2./${GRAIN}.).r;
-  vec3 paper=vec3(${PAPER.map(v => (v / 255).toFixed(4))})+(h-.5)*.006;
+  vec3 paper=${glsl(PAPER)}+(h-.5)*.006;
   float black=pow(clamp(lead.r/max(all,1e-5),0.,1.),.6); // graphite muddies white more than white hides it
-  o=vec4(mix(paper,mix(vec3(.985,.98,.965),vec3(.115,.112,.12),black),d*.98),1); }`;
+  o=vec4(mix(paper,mix(${glsl(WHITE)},${glsl(BLACK)},black),d*.98),1); }`;
 
 class Engine {
   constructor(canvas) {
@@ -360,7 +363,7 @@ function drawTip(canvas, tilt, pressure, white) { // drawn at actual size when t
   if (!w) return;
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   const g = canvas.getContext('2d'), S = w / 250, th = Math.min(tilt, LEAD.MAX_TILT), s = Math.sin(th), c = Math.cos(th);
-  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.24, lead = white ? '#f2eee5' : '#2b2a2e';
+  const k = contact(th, pressure), floor = h * 0.72, ox = w * 0.24, lead = `rgb(${white ? WHITE : BLACK})`;
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#97a1ac'; g.fillRect(0, 0, w, h);
   g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, floor, w, h);
@@ -370,12 +373,12 @@ function drawTip(canvas, tilt, pressure, white) { // drawn at actual size when t
   const R = LEAD.RMAX, top = height(TMAX);
   trace([[-R, top], [R, top], [R + 90, top + 90 * TMAX], [-R - 90, top + 90 * TMAX]]); g.fillStyle = '#cda777'; g.fill(); // wood
   trace(side(-TMAX, TMAX)); g.fillStyle = lead; g.fill();
-  trace([[0, 0], [0, top + 300]]); g.strokeStyle = white ? '#8d8778' : '#8b8a92'; g.lineWidth = 1.5; g.stroke(); // its angle
+  trace([[0, 0], [0, top + 300]]); g.strokeStyle = white ? '#948a78' : '#91877c'; g.lineWidth = 1.5; g.stroke(); // its angle
   trace(side(k.t1, k.t2)); g.strokeStyle = '#ff4b3e'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(); // touching
   g.beginPath(); g.ellipse(ox + S * k.c, (floor + h) / 2 + 1, Math.max(k.a * S, 1), Math.max(k.b * S, 1), 0, 0, 7); g.fillStyle = lead; g.fill(); // the mark it makes
   return k;
 }
 
-root.Pencil = { LEAD, PAPER, contact, ink, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, PAPER, BLACK, WHITE, contact, ink, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);

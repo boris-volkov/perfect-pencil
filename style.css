@@ -1,5 +1,5 @@
 /* Toned paper, graphite, slate blue for guides, red pencil for corrections. */
-:root { color-scheme: light; --paper: #bab2a5; --lead: #232226; --soft: #5d5b63; --slate: #4b5563; --cream: #f4eee2; --red: #b8141e; }
+:root { color-scheme: light; --paper: #bab2a5; --lead: #2b241f; --soft: #655c53; --slate: #4b5563; --cream: #f4eee2; --red: #b8141e; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { background: var(--paper); color: var(--lead); font: 500 16px/1.4 Barlow, system-ui, sans-serif;
@@ -33,7 +33,7 @@ header [aria-pressed=true] { box-shadow: inset 0 -3px var(--cream); border-radiu
 #lead button { border-radius: 0; padding: 0 4px; white-space: nowrap; }
 #lead [aria-pressed=true] { background: var(--slate); color: var(--cream); }
 #lead i { display: inline-block; width: 13px; height: 13px; margin-right: 7px; border-radius: 50%; border: 1.5px solid; background: var(--lead); vertical-align: -1px; }
-#white i { background: #fff; }
+#white i { background: #f9f3e7; }
 [data-mode=practice] #press { display: none; }
 [data-mode=practice] #tool { width: 180px; }
 @media (max-width: 999px) { [data-mode=practice] #tool { display: none; } }
