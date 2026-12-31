@@ -165,9 +165,9 @@ const DRILLS = {
   line: {
     name: 'Lines', how: 'Join the dots in one stroke, the way the arrow points.',
     make(level, box, dir) {
-      const L = Math.min(box.w, box.h * 1.6) * (0.35 + 0.06 * level) * rand(0.85, 1), t = heading(dir);
+      const L = Math.min(box.w, box.h * 1.6) * [0, 0.2, 0.25, 0.31, 0.37, 0.44, 0.52, 0.61, 0.71, 0.82, 0.95][level] * rand(0.85, 1), t = heading(dir);
       const { path } = place([{ x: 0, y: 0 }, { x: L * Math.cos(t), y: L * Math.sin(t) }], box);
-      return { path, hints: path };
+      return { path, slack: [0, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1][level] || 1, hints: path }; // short lines get a little extra room, as short curves do
     },
   },
   ellipse: {
