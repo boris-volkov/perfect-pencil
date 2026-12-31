@@ -40,13 +40,14 @@ function openStore() {
 
 /* ---- event recorder (press D) ---------------------------------------------------------------
  * What the browser really sent, for working out why a mark went missing. */
+const tiltOf = e => typeof e.altitudeAngle === 'number' ? `${Math.round(90 - e.altitudeAngle * 180 / Math.PI)}` : `${e.tiltX},${e.tiltY} (no angle)`;
 const log = {
   lines: [], said: [], t: 0,
   add(e) {
     const kind = e.pointerType ? `${e.type.replace('pointer', '')} ${e.pointerType}` : e.type, hover = e.type === 'pointermove' && !pen.active && !(e.pressure > 0), last = this.lines[this.lines.length - 1];
     if (hover && last && last.hover) { last.n++; last.t1 = e.timeStamp; return; }
     const many = e.type === 'pointermove' && e.getCoalescedEvents ? e.getCoalescedEvents().length : 0, dt = Math.round(e.timeStamp - this.t); this.t = e.timeStamp;
-    this.lines.push({ hover, n: 1, text: hover ? 'hover' : `+${String(dt).padStart(4)} ms  ${kind.padEnd(12)} ${Math.round(e.clientX ?? -1)},${Math.round(e.clientY ?? -1)}` + (e.pressure === undefined ? '' : `  p ${e.pressure.toFixed(2)}  btn ${e.button}/${e.buttons}`) + (many > 1 ? `  x${many}` : '') });
+    this.lines.push({ hover, n: 1, text: hover ? 'hover' : `+${String(dt).padStart(4)} ms  ${kind.padEnd(12)} ${Math.round(e.clientX ?? -1)},${Math.round(e.clientY ?? -1)}` + (e.pressure === undefined ? '' : `  p ${e.pressure.toFixed(2)}  btn ${e.button}/${e.buttons}` + (e.pointerType === 'pen' ? `  tilt ${tiltOf(e)}` : '')) + (many > 1 ? `  x${many}` : '') });
     if (this.lines.length > 220) this.lines.shift();
   },
   say(text) { this.lines.push({ text: '        -> ' + text }); },
@@ -300,7 +301,8 @@ function finish(e) {
   if (e.type === 'pointerup') reach(a, e);
   a.stroke.end(); flush(a); pen.active = null; pen.over = null;
   if (a.points.length > 5) pen.firm = a.points.map(p => p.pressure).sort((p, q) => p - q)[a.points.length >> 1];
-  log.say(`stroke: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure`);
+  const tilts = a.points.map(p => p.tilt * 180 / Math.PI), big = a.points.reduce((m, p) => { const k = contact(p.tilt, p.pressure, a.stroke.pencil); return k.a > m.a ? k : m; }, { a: 0, b: 0 });
+  log.say(`${mode === 'practice' ? 'practice, ' : ''}${Pencil.PENCILS[a.stroke.pencil].name}${pen.flip ? ' (eraser end)' : ''}: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure, tilt ${Math.round(Math.min(...tilts))} to ${Math.round(Math.max(...tilts))}, patch up to ${Math.round(big.a * 2)} x ${Math.round(big.b * 2)} px`);
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data, a.stroke.pencil);
   const s = { id: ++page.seq, data };
@@ -762,7 +764,7 @@ const Practice = (() => {
 
   $('next').onclick = () => next();
   $('sheet-undo').onclick = undo; $('sheet-redo').onclick = redo; $('sheet-rub').onclick = rub; $('done').onclick = done;
-  $('open-log').onclick = () => log.toggle();
+  $('open-log').onclick = $('dev-log').onclick = () => log.toggle();
   $('close-log').onclick = () => { $('log').hidden = true; };
   $('copy-log').onclick = async () => { try { await navigator.clipboard.writeText($('events').value); toast('Copied.'); } catch (e) { $('events').select(); toast('Selected. Press Ctrl or Cmd + C.'); } };
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
