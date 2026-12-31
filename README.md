@@ -46,7 +46,7 @@ Each stroke is matched to the edge it fits, and each edge is graded like a line.
 
 ### Gradients
 
-A rectangle with a tone at each end, laid down in real lead; shade a smooth change between them, in as many layers as you like, then press Done. **Smooth** follows the average tone from end to end: it should change by the same amount all the way, without bands or jumps, and meet both ends. **Even** looks across, where it should not change at all. Tone is averaged over small squares, so paper grain does not count. The graph shows your tone against the even change; on the drawing, red is too dark and blue too light. See `TONES` at the top of `js/gradient.js`.
+A rectangle with a tone at each end, laid down in real lead; shade a smooth change between them, in as many layers as you like, then press Done. **Smooth** follows the average tone from end to end: it should change by the same amount all the way, without bands or jumps, and meet both ends. **Even** looks across, where it should not change at all. Tone is averaged over small squares, so paper grain does not count. The panel shows the goal and yours as strips, and as lines below them, averaged across the gradient. There and on the drawing, red is too dark and blue too light. See `TONES` at the top of `js/gradient.js`.
 
 ### Letters
 

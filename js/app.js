@@ -474,11 +474,12 @@ const Practice = (() => {
     document.querySelector('.graph').hidden = !!result.sheet && !result.profile; $('lab-acc').textContent = (result.labels || ['Accuracy'])[0]; $('lab-flow').textContent = (result.labels || ['', 'Flow'])[1];
     $('notes').textContent = `${result.note} ${result.flowNote}`;
     for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
-    $('graph-title').textContent = result.profile ? 'Tone from end to end' : result.width ? 'Thickness along the line' : 'Speed through the stroke';
+    $('graph-title').textContent = result.profile ? 'Tone, averaged across' : result.width ? 'Thickness along the line' : 'Speed through the stroke';
     for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow], ['width', result.width ? result.width.score : 0]]) {
       const lost = Math.round(result.cost.lost[{ acc: 'accuracy', flow: 'flow', width: 'thickness' }[id]]);
       $('bar-' + id).style.width = v + '%'; $('num-' + id).innerHTML = `${Math.round(v)}<em>${lost ? '−' + lost : '&nbsp;'}</em>`;
     }
+    $('speed').style.height = result.profile ? '150px' : ''; $('key').hidden = !result.profile;
     $('probe').textContent = ''; graph();
     if (extra) toast(extra);
   }

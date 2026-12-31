@@ -63,10 +63,9 @@ function grade(t, dark) {
   const smooth = 100 * Math.exp(-(Math.hypot(trend / C.TREND, band / C.BANDS) ** 1.25)), even = 100 * Math.exp(-((uneven / C.EVEN) ** 1.25));
   const score = Math.round(smooth ** C.SHARE * even ** (1 - C.SHARE));
   const a = -C.SHARE * Math.log(Math.max(0.5, smooth) / 100), b = -(1 - C.SHARE) * Math.log(Math.max(0.5, even) / 100), all = a + b || 1;
-  const spread = across.map((c, i) => { const s = c.map(v => got[i] + v).sort((p, q) => p - q); return [s[Math.floor(0.1 * (m - 1))], s[Math.ceil(0.9 * (m - 1))]]; });
   return { sheet: true, score, accuracy: smooth, flow: even, labels: ['Smooth', 'Even'], trend, band, uneven, cost: { lost: { accuracy: (100 - score) * a / all, flow: (100 - score) * b / all, thickness: 0 } },
     note: explain(t, smooth, even, slow, bands, trend / C.TREND > band / C.BANDS, across, n, m), flowNote: '',
-    profile: { want: got.map((_, i) => want(i)), got, spread }, map: cell.map((c, i) => c.map((_, j) => slow[i] + across[i][j])) };
+    profile: { want: got.map((_, i) => want(i)), got, upright }, map: cell.map((c, i) => c.map((_, j) => slow[i] + across[i][j])) };
 }
 
 function explain(t, smooth, even, slow, bands, drift, across, n, m) {
@@ -91,11 +90,21 @@ function drawMap(g, t, r) { // red where it is too dark, blue where it is too li
     g.globalAlpha = 0.4 * k; g.fillStyle = v > 0 ? '#b8141e' : '#2f6fb0'; g.fillRect(t.inner.x + (t.upright ? j + 1 : i) * CELL, t.inner.y + (t.upright ? i : j + 1) * CELL, CELL, CELL);
   })); g.restore();
 }
-function graph(g, w, h, r) { // the even change as a line, yours over it, and in red how much it varies across
-  const { want, got, spread } = r.profile, n = got.length - 1, x = i => i / n * w, top = Math.max(0.3, ...want, ...spread.map(s => s[1])) * 1.05, y = v => h - 2 - v / top * (h - 6);
-  g.beginPath(); g.moveTo(0, h - 2); want.forEach((v, i) => g.lineTo(x(i), y(v))); g.lineTo(w, h - 2); g.closePath(); g.fillStyle = '#cfc8bb'; g.fill();
-  g.beginPath(); spread.forEach((s, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(s[1]))); for (let i = n; i >= 0; i--) g.lineTo(x(i), y(spread[i][0])); g.closePath(); g.globalAlpha = 0.45; g.fillStyle = '#b8141e'; g.fill(); g.globalAlpha = 1;
-  g.beginPath(); got.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(v))); g.strokeStyle = '#1c1d20'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+/* Two strips, the goal and yours, and under them the same thing as heights: the dashed line is the
+ * goal, the solid one is yours, and the space between is colored as it is on the drawing. */
+function graph(g, w, h, r) {
+  const { want, got, upright } = r.profile, n = got.length, L = 42, W = w - L - 1, x = i => L + (i + 0.5) / n * W, paper = Pencil.PAPER, black = Pencil.PENCILS[0].color, most = 1 - black.reduce((a, b) => a + b) / paper.reduce((a, b) => a + b);
+  const shade = v => `rgb(${paper.map((p, c) => Math.round(p + (black[c] - p) * Math.max(0, Math.min(1, v / most))))})`, ink = '#1c1d20';
+  g.font = '500 13px Barlow, system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = ink;
+  [['Goal', want, 0], ['Yours', got, 20]].forEach(([name, v, y]) => { g.fillStyle = ink; g.textAlign = 'left'; g.fillText(name, 0, y + 9); v.forEach((t, i) => { g.fillStyle = shade(t); g.fillRect(L + i / n * W, y, W / n + 0.7, 18); }); });
+  const top = 46, foot = h - 21, high = Math.max(...want, ...got) + 0.04, low = Math.max(0, Math.min(...want, ...got) - 0.04), y = v => foot - (v - low) / (high - low) * (foot - top);
+  g.strokeStyle = '#b9b1a4'; g.lineWidth = 1; g.beginPath(); g.moveTo(L + 0.5, top); g.lineTo(L + 0.5, foot + 0.5); g.lineTo(w, foot + 0.5); g.stroke();
+  g.fillStyle = ink; g.textAlign = 'left'; g.fillText('dark', 0, top + 6); g.fillText('light', 0, foot - 6);
+  for (let i = 0; i < n; i++) { const a = y(want[i]), b = y(got[i]); g.fillStyle = got[i] > want[i] ? '#b8141e' : '#2f6fb0'; g.globalAlpha = 0.45; const x0 = Math.round(L + i / n * W); g.fillRect(x0, Math.min(a, b), Math.round(L + (i + 1) / n * W) - x0, Math.abs(a - b)); }
+  g.globalAlpha = 1; g.strokeStyle = ink; g.lineJoin = 'round';
+  g.setLineDash([4, 4]); g.lineWidth = 1.5; g.beginPath(); want.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(v))); g.stroke(); g.setLineDash([]);
+  g.lineWidth = 2; g.beginPath(); got.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(v))); g.stroke();
+  g.textAlign = 'left'; g.fillStyle = ink; g.fillText(upright ? 'top' : 'left', L, h - 9); g.textAlign = 'right'; g.fillText(upright ? 'bottom' : 'right', w, h - 9);
 }
 
 root.Gradient = { TONES, make, lead, measure, grade, draw, drawMap, graph };
