@@ -35,7 +35,7 @@ The red number beside each score is how many of the 100 points it cost you, and 
 
 ### Vanishing points
 
-Two lines that would meet somewhere off the page, and a dot: draw one line through the dot that goes to the same point, in either direction and as long as you like. It is judged on where it aims (in degrees), how close it passes to the dot, and how straight it is. Higher levels put the dot further outside the lines, shorten them, and turn everything further off level.
+Two lines that would meet somewhere, on the page or off it, and a dot: draw one line through the dot that goes to the same point, in either direction and as long as you like. It is judged on where it aims (in degrees), how close it passes to the dot, and how straight it is. Higher levels put the dot further outside the lines, shorten them, and turn everything further off level.
 
 ### Cubes
 

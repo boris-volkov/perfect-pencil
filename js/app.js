@@ -601,7 +601,7 @@ const Practice = (() => {
     if (target.aim) { // the two lines and the dot; once graded, all three carried on toward the point they share
       const { p, v } = target.aim, line = (a, b) => { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
       g.lineWidth = 2; for (const [a, b] of target.lines) line(a, b); g.lineWidth = 1.5;
-      if (result) { g.save(); g.lineWidth = 1; g.globalAlpha = 0.5; g.setLineDash([5, 6]); for (const [, b] of target.lines) line(b, v); line(p, v); g.restore(); }
+      if (result) { g.save(); g.lineWidth = 1; g.globalAlpha = 0.5; g.setLineDash([5, 6]); for (const [, b] of target.lines) line(b, v); line(p, v); g.restore(); dot(v, 5, GUIDE); }
       dot(p, 4, GUIDE); g.beginPath(); g.arc(p.x, p.y, 10, 0, 7); g.stroke();
     }
     if (target.circle) { // the dot, and a bit of arc for the size and the way to go

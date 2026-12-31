@@ -94,27 +94,28 @@ function wave(level, L, dir) {
   return pts.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
 }
 
-/* Two lines that would meet somewhere off the page, and a dot. Everything is laid out across the
- * middle of the page, square to the way to the vanishing point: y1 and y2 are where the lines
- * cross there and y3 is where the line through the dot does. */
+/* Two lines that would meet somewhere, on the page or off it, and a dot. The lines always stop well
+ * short of the point. Everything is laid out along the way to it: u runs toward the point, and y1,
+ * y2 and y3 are where the two lines and the one through the dot cross the middle of the space used. */
 function vanish(level, want, box) {
   const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }, inside = p => p.x > box.x + 6 && p.x < box.x + box.w - 6 && p.y > box.y + 6 && p.y < box.y + box.h - 6;
   let spare;
-  for (let tries = 0; tries < 3000; tries++) {
+  for (let tries = 0; tries < 4000; tries++) {
     const turn = -(want[1] - 2) * Math.PI / 2 + rand(-1, 1) * (0.06 + 0.04 * level), ux = Math.cos(turn), uy = Math.sin(turn);
     const reach = Math.min(innerSpan(box.w, ux), innerSpan(box.h, uy)), side = Math.min(innerSpan(box.w, uy), innerSpan(box.h, ux)); // from the middle to the edge, along and across
-    const far = reach * rand(1.35, 2.7) + 60, at = (y, u) => { const k = 1 - u / far; return { x: c.x + ux * u - uy * y * k, y: c.y + uy * u + ux * y * k }; };
-    const v = { x: c.x + ux * far, y: c.y + uy * far }, H = side * 0.86, gap = H * rand(0.45, want[0] ? 0.8 : 1.5), flip = pick([-1, 1]);
+    const far = reach * rand(0.5, 2.6), shift = rand(-0.4, 0.4) * side; // how far off the point is, and how far to one side
+    const lo = -0.95 * reach, hi = Math.min(0.95 * reach, far - 0.3 * reach), mid = (lo + hi) / 2;
+    const at = (y, u) => { const k = (far - u) / (far - mid), across = shift + y * k; return { x: c.x + ux * u - uy * across, y: c.y + uy * u + ux * across }; };
+    const v = at(0, far), H = side * 0.86, gap = H * rand(0.45, want[0] ? 0.8 : 1.5), flip = pick([-1, 1]);
     let y1, y2, y3;
     if (want[0]) { const past = gap * rand(0.35 + 0.05 * level, 0.6 + 0.12 * level); y1 = rand(-H, H - gap - past); y2 = y1 + gap; y3 = y2 + past; } // carried on beyond the second line
     else { y1 = rand(-H, H - gap); y2 = y1 + gap; y3 = y1 + gap * rand(0.22, 0.78); }
-    const long = reach * (1.15 - 0.045 * level), seg = y => { const m = rand(-0.3, 0.3) * reach; return [at(y * flip, m - long / 2), at(y * flip, m + long / 2)]; };
-    const lines = [seg(y1), seg(y2)], u = rand(-0.35, 0.35) * reach, p = at(y3 * flip, u), room = reach * 0.45, path = [at(y3 * flip, u - room), at(y3 * flip, u + room)];
+    const long = Math.min(reach * (1.15 - 0.045 * level), 0.85 * (hi - lo)), seg = y => { const a = rand(lo, hi - long); return [at(y * flip, a), at(y * flip, a + long)]; };
+    const lines = [seg(y1), seg(y2)], u = rand(lo + 0.3 * reach, Math.min(hi - 0.1 * reach, 0.35 * reach)), p = at(y3 * flip, u), room = reach * 0.4, path = [at(y3 * flip, u - room), at(y3 * flip, u + room)];
     const t = { lines, aim: { p, v }, path };
-    if (Math.max(Math.abs(y1), Math.abs(y2), Math.abs(y3)) > H || ![...lines.flat(), ...path].every(inside)) continue;
-    if (v.x > -30 && v.x < box.x + box.w + 60 && v.y > -30 && v.y < box.y + box.h + 60) continue; // it has to be out of sight
+    if (![...lines.flat(), ...path].every(inside)) continue;
     spare = spare || t;
-    if (Math.abs(Math.atan2(y2 - y1, far)) < 0.07) continue; // too close to parallel to tell
+    if (Math.atan2(y2 - y1, far - mid) < 0.07) continue; // too close to parallel to tell
     return t;
   }
   return spare || { lines: [[{ x: box.x, y: c.y - 60 }, { x: c.x, y: c.y - 50 }], [{ x: box.x, y: c.y + 60 }, { x: c.x, y: c.y + 50 }]], aim: { p: c, v: { x: c.x + box.w, y: c.y } }, path: [{ x: c.x - 80, y: c.y }, { x: c.x + 80, y: c.y }] };
@@ -220,7 +221,7 @@ const DRILLS = {
     },
   },
   vanish: {
-    name: 'Vanishing points', how: 'Draw a line through the dot that would meet the other two at the same point, off the page.',
+    name: 'Vanishing points', how: 'Draw a line through the dot that would meet the other two at the same point.',
     make(level, box, want) { return { ...vanish(level, want, box), hidden: true, bins: want.slice(), sharp: 1.03 - 0.03 * level, hints: [] }; },
   },
   letter: { // broad-pen lettering, see letters.js
