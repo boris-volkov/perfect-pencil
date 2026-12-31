@@ -43,7 +43,7 @@ Each stroke is matched to the edge it fits, and each edge is graded like a line.
 
 Broad-pen lettering, from single letters to words: a pale letter to write over with as many strokes as you like. A tilted lead makes a mark that is long one way and narrow the other, like the edge of a broad pen, so a steady tilt gives thick and thin strokes by direction. The grade compares areas: bare spots inside and lead outside, counting more the further they are from the edge of the letter. See `LETTERS` at the top of `js/letters.js`.
 
-The letterforms are Fondamento, by Brian J. Bonislawsky (Astigmatic), under the SIL Open Font License (`fonts/Fondamento-OFL.txt`). `js/letterfont.js` holds the same font file as text, so the app works offline and straight from a folder.
+There are two styles: Fondamento, a plain broad-pen hand by Brian J. Bonislawsky (Astigmatic), and Old English, which is Manufacturing Consent by its project authors. Both are under the SIL Open Font License (see `fonts/`). `js/letterfonts.js` holds the same font files as text, so the app works offline and straight from a folder.
 
 After a grade, just draw to try the same target again, or press Next for a new one.
 

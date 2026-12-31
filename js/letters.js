@@ -15,7 +15,11 @@ const LETTERS = {
   SOLID: 0.5,   // lead this dark next to your darkest covers the page
   FLOW: 0.2,    // flow's share of the total
 };
-const FAMILY = 'Perfect Pencil Letters';
+/* The two hands. scale evens out how large they look at the same size. */
+const HANDS = {
+  round: { name: 'Fondamento', family: 'Perfect Pencil Round', scale: 1 },
+  black: { name: 'Old English', family: 'Perfect Pencil Black', scale: 1.14 },
+};
 const EM = [0, 200, 180, 160, 180, 160, 160, 145, 145, 130, 115]; // letter size by level, px
 const WORDS = [ // by the strokes they are made of: straight, round, slanted
   { one: 'i l m n u r t', two: 'in il un nu ti mu lu im rt', few: 'mint unit turn until null lint', word: 'minimum trillium tumult' },
@@ -23,29 +27,29 @@ const WORDS = [ // by the strokes they are made of: straight, round, slanted
   { one: 's v w g z f k x y', two: 'sk gy vs zy wy fs xy', few: 'wavy sky fizz swig gypsy foxy', word: 'sylvan wizard foxglove zigzag' },
 ];
 const pick = a => a[Math.random() * a.length | 0];
-const font = em => `${em}px "${FAMILY}"`;
+const font = (em, hand) => `${em}px "${HANDS[hand].family}"`;
 
 const ready = (async () => {
   if (typeof document === 'undefined') return false;
   try {
-    const face = new FontFace(FAMILY, Uint8Array.from(atob(window.LETTERFONT), c => c.charCodeAt(0)).buffer);
-    document.fonts.add(await face.load()); return true;
+    for (const hand in HANDS) document.fonts.add(await new FontFace(HANDS[hand].family, Uint8Array.from(atob(window.LETTERFONTS[hand]), c => c.charCodeAt(0)).buffer).load());
+    return true;
   } catch (e) { return false; }
 })();
 
 const pad = () => { const c = document.createElement('canvas'); return c.getContext('2d', { willReadFrequently: true }); };
 let last = '';
-function make(level, want, box) {
+function make(level, want, box, hand = Letters.hand) {
   const list = WORDS[want[0]], all = list[level < 4 ? 'one' : level < 6 ? 'two' : level < 8 ? 'few' : 'word'].split(' ');
   let text; do text = pick(all); while (text === last); last = text;
   if (level > 8) text = text[0].toUpperCase() + text.slice(1);
-  const g = pad(); let em = EM[level], m;
-  const size = () => { g.font = font(em); m = g.measureText(text); return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, u: m.actualBoundingBoxAscent, d: m.actualBoundingBoxDescent }; };
+  const g = pad(); let em = EM[level] * HANDS[hand].scale, m;
+  const size = () => { g.font = font(em, hand); m = g.measureText(text); return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, u: m.actualBoundingBoxAscent, d: m.actualBoundingBoxDescent }; };
   let s = size(); const fits = Math.min(1, (box.w - 40) / (s.l + s.r), (box.h - 40) / (s.u + s.d));
   if (fits < 1) { em *= fits; s = size(); }
   const w = s.l + s.r, h = s.u + s.d, x = box.x + 20 + (box.w - 40 - w) * (0.25 + 0.5 * Math.random()), y = box.y + 20 + (box.h - 40 - h) * (0.25 + 0.5 * Math.random());
-  g.font = font(em); const xHeight = g.measureText('n').actualBoundingBoxAscent;
-  return { text, em, x: x + s.l, y: y + s.u, xHeight, left: x, top: y, w, h };
+  g.font = font(em, hand); const xHeight = g.measureText('n').actualBoundingBoxAscent;
+  return { text, hand, em, x: x + s.l, y: y + s.u, xHeight, left: x, top: y, w, h };
 }
 
 /* Distance in px to the nearest spot where `on` differs, by two sweeps across the area. */
@@ -70,7 +74,7 @@ const place = (x, y, w, h) => { // in words, where in the letter
 /* strokes: the samples of every pencil stroke. dark(x, y): how dark exactly that spot of the page is. */
 function grade(strokes, t, dark) {
   const L = LETTERS, M = 40, x0 = Math.floor(t.left - M), y0 = Math.floor(t.top - M), w = Math.ceil(t.w + 2 * M), h = Math.ceil(t.h + 2 * M);
-  const g = pad(); g.canvas.width = w; g.canvas.height = h; g.font = font(t.em); g.fillText(t.text, t.x - x0, t.y - y0);
+  const g = pad(); g.canvas.width = w; g.canvas.height = h; g.font = font(t.em, t.hand); g.fillText(t.text, t.x - x0, t.y - y0);
   const px = g.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h), tone = new Float32Array(w * h), inked = [];
   let area = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -105,7 +109,7 @@ function grade(strokes, t, dark) {
 function draw(g, t, color) { // a pale letter to write over, between its writing lines
   g.save(); g.strokeStyle = g.fillStyle = color; g.lineWidth = 1; g.globalAlpha = 0.35;
   for (const y of [t.y, t.y - t.xHeight]) { g.beginPath(); g.moveTo(t.left - 30, y); g.lineTo(t.left + t.w + 30, y); g.stroke(); }
-  g.globalAlpha = 0.22; g.font = font(t.em); g.fillText(t.text, t.x, t.y); g.restore();
+  g.globalAlpha = 0.22; g.font = font(t.em, t.hand); g.fillText(t.text, t.x, t.y); g.restore();
 }
 function drawWrong(g, r) { // lead outside in red, bare spots in blue
   const { data, x, y, w, h } = r.wrong, c = pad(); c.canvas.width = w; c.canvas.height = h;
@@ -114,5 +118,5 @@ function drawWrong(g, r) { // lead outside in red, bare spots in blue
   c.putImageData(im, 0, 0); g.drawImage(c.canvas, x, y, w, h);
 }
 
-root.Letters = { LETTERS, WORDS, FAMILY, ready, make, grade, draw, drawWrong };
+const Letters = root.Letters = { hand: 'round', LETTERS, WORDS, HANDS, ready, make, grade, draw, drawWrong };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -483,7 +483,7 @@ const Practice = (() => {
       const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + (save.kind === 'box' ? small(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: 25px '${Letters.FAMILY}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
+        + (save.kind === 'box' ? small(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -532,10 +532,14 @@ const Practice = (() => {
   }
   /* Games of many strokes. Each is kept with its samples, so it can be undone, and Done grades them all. */
   function tools() {
-    $('sheet').hidden = !target.sheet;
+    $('sheet').hidden = !target.sheet; $('hands').hidden = !target.letters;
+    for (const b of document.querySelectorAll('#hands button')) b.setAttribute('aria-pressed', b.dataset.hand === Letters.hand);
     $('sheet-undo').disabled = !engine.strokes.length; $('sheet-redo').disabled = !redos.length; $('done').disabled = !engine.strokes.length;
     $('sheet-rub').setAttribute('aria-pressed', rubbing);
   }
+  if (Letters.HANDS[save.hand]) Letters.hand = save.hand;
+  $('hands').innerHTML = Object.entries(Letters.HANDS).map(([key, h]) => `<button data-hand="${key}" style="font-family: '${h.family}'">${h.name}</button>`).join('');
+  for (const b of document.querySelectorAll('#hands button')) b.onclick = () => { if (Letters.hand === b.dataset.hand) return; save.hand = Letters.hand = b.dataset.hand; keep(); next(); };
   const drawing = () => target && target.sheet && !result && !pen.active;
   function undo() { if (drawing() && engine.strokes.length) { redos.push(engine.pop()); tools(); } }
   function redo() { if (drawing() && redos.length) { const s = redos.pop(); engine.stamps(s.data); engine.push(s); tools(); } }
