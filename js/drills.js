@@ -27,6 +27,8 @@ const SORTS = {
     names: ['small', 'medium size', 'large', 'clockwise', 'counterclockwise'] },
 };
 SORTS.cube = SORTS.ellipse;
+SORTS.vanish = { rows: ['The dot', 'Toward'], groups: [[0, 1], [2, 3, 4, 5]], tries: 2, each: 'kind',
+  names: ['dot between the lines', 'dot outside the lines', 'toward the right', 'toward the top', 'toward the left', 'toward the bottom'] };
 SORTS.box = { rows: ['Seen from', 'Wider side'], groups: [[0, 1], [2, 3, 4]], tries: 2, each: 'view',
   names: ['seen from above', 'seen from below', 'left side wider', 'even sides', 'right side wider'] };
 SORTS.letter = { rows: ['Strokes'], groups: [[0, 1, 2]], tries: 3, each: 'kind of letter', names: ['straight letters', 'round letters', 'slanted letters'] };
@@ -91,6 +93,33 @@ function wave(level, L, dir) {
   const end = pts[240], turn = heading(dir) - Math.atan2(end.y, end.x), c = Math.cos(turn), s = Math.sin(turn);
   return pts.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
 }
+
+/* Two lines that would meet somewhere off the page, and a dot. Everything is laid out across the
+ * middle of the page, square to the way to the vanishing point: y1 and y2 are where the lines
+ * cross there and y3 is where the line through the dot does. */
+function vanish(level, want, box) {
+  const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }, inside = p => p.x > box.x + 6 && p.x < box.x + box.w - 6 && p.y > box.y + 6 && p.y < box.y + box.h - 6;
+  let spare;
+  for (let tries = 0; tries < 3000; tries++) {
+    const turn = -(want[1] - 2) * Math.PI / 2 + rand(-1, 1) * (0.06 + 0.04 * level), ux = Math.cos(turn), uy = Math.sin(turn);
+    const reach = Math.min(innerSpan(box.w, ux), innerSpan(box.h, uy)), side = Math.min(innerSpan(box.w, uy), innerSpan(box.h, ux)); // from the middle to the edge, along and across
+    const far = reach * rand(1.35, 2.7) + 60, at = (y, u) => { const k = 1 - u / far; return { x: c.x + ux * u - uy * y * k, y: c.y + uy * u + ux * y * k }; };
+    const v = { x: c.x + ux * far, y: c.y + uy * far }, H = side * 0.86, gap = H * rand(0.45, want[0] ? 0.8 : 1.5), flip = pick([-1, 1]);
+    let y1, y2, y3;
+    if (want[0]) { const past = gap * rand(0.35 + 0.05 * level, 0.6 + 0.12 * level); y1 = rand(-H, H - gap - past); y2 = y1 + gap; y3 = y2 + past; } // carried on beyond the second line
+    else { y1 = rand(-H, H - gap); y2 = y1 + gap; y3 = y1 + gap * rand(0.22, 0.78); }
+    const long = reach * (1.15 - 0.045 * level), seg = y => { const m = rand(-0.3, 0.3) * reach; return [at(y * flip, m - long / 2), at(y * flip, m + long / 2)]; };
+    const lines = [seg(y1), seg(y2)], u = rand(-0.35, 0.35) * reach, p = at(y3 * flip, u), room = reach * 0.45, path = [at(y3 * flip, u - room), at(y3 * flip, u + room)];
+    const t = { lines, aim: { p, v }, path };
+    if (Math.max(Math.abs(y1), Math.abs(y2), Math.abs(y3)) > H || ![...lines.flat(), ...path].every(inside)) continue;
+    if (v.x > -30 && v.x < box.x + box.w + 60 && v.y > -30 && v.y < box.y + box.h + 60) continue; // it has to be out of sight
+    spare = spare || t;
+    if (Math.abs(Math.atan2(y2 - y1, far)) < 0.07) continue; // too close to parallel to tell
+    return t;
+  }
+  return spare || { lines: [[{ x: box.x, y: c.y - 60 }, { x: c.x, y: c.y - 50 }], [{ x: box.x, y: c.y + 60 }, { x: c.x, y: c.y + 50 }]], aim: { p: c, v: { x: c.x + box.w, y: c.y } }, path: [{ x: c.x - 80, y: c.y }, { x: c.x + 80, y: c.y }] };
+}
+const innerSpan = (size, part) => Math.abs(part) < 1e-3 ? 1e9 : size / 2 / Math.abs(part);
 
 const inset = (b, d) => ({ x: b.x + d, y: b.y + d, w: b.w - 2 * d, h: b.h - 2 * d });
 
@@ -189,6 +218,10 @@ const DRILLS = {
       return { path: path.slice(nf + 4), closed: true, hidden: true, slack: 1.7, hints: [],
         faces: c.faces.map((_, i) => path.slice(i * 4, i * 4 + 4)), touch: path.slice(nf, nf + 4) };
     },
+  },
+  vanish: {
+    name: 'Vanishing points', how: 'Draw a line through the dot that would meet the other two at the same point, off the page.',
+    make(level, box, want) { return { ...vanish(level, want, box), hidden: true, bins: want.slice(), sharp: 1.03 - 0.03 * level, hints: [] }; },
   },
   letter: { // broad-pen lettering, see letters.js
     name: 'Letters', how: '',

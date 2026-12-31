@@ -39,6 +39,8 @@ const HARSH = {
   // In the weight drill the ribbon is the target, so room for error goes by how wide it is there:
   // this share of its width, plus px, plus a little for the length of the stroke, scores 37.
   RIBBON: [0.34, 0.5, 0.002],
+  AIM: 6,         // degrees off the vanishing point that score 37 at level 1, 4.4 at level 10
+  THROUGH: 12,    // px past the dot that score 37
   WEIGHT: 0.65,   // accuracy's share of the total (geometric mean)
 };
 
@@ -177,6 +179,8 @@ function grade(raw, target) {
   // 240 samples a lap, so loops are measured as finely as a single pass
   const samples = Math.round(240 * (target.closed ? Math.max(1, Math.min(6, total / target.length)) : 1));
   const mine = evenly(raw, samples);
+  const aim = target.aim && aimed(target, mine);
+  if (aim) target = aim.target;
   const goal = evenly(target.path, 240);
   const hits = mine.map(q => nearest(q, goal));
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
@@ -190,7 +194,7 @@ function grade(raw, target) {
   const room = i => target.width ? byWidth * wideAt(i) + plus + byLength * target.size : tol;
   const strayed = hits.map(h => h.d / room(h.i)), short = gaps.map((q, i) => q.d / room(i));
   // Beside a ribbon the score falls off slowly while you are mostly in it and fast once you are out.
-  const exact = e => 100 * Math.exp(-(e ** (target.width ? 2 : 1.25))), accuracy = exact(Math.max(weighed(strayed), rms(short)));
+  const exact = e => 100 * Math.exp(-(e ** (target.width ? 2 : 1.25))), accuracy = aim ? 100 * Math.exp(-(Math.hypot(aim.angle / HARSH.AIM / target.sharp, aim.miss / HARSH.THROUGH, aim.bow / tol) ** 1.25)) : exact(Math.max(weighed(strayed), rms(short)));
   const error = Math.max(weighed(strays), missed);
 
   // Judge flow against the ellipse you did draw, so a misplaced one is not marked down twice.
@@ -231,13 +235,29 @@ function grade(raw, target) {
     off: rms(short) > weighed(strayed) ? spread(mine.length, gaps.map((q, i) => [q.i, short[i] ** 2])) : strayed.map((d, i) => (d * mine[i].w) ** 2),
     shake: side.map((e, i) => ((e - slow[i]) * mine[i].w) ** 2), dip: d => -Math.log(1 - cost1(d)) });
   return { target, spin, cost, parts, score, accuracy, flow, width, continuity, steady, wobble, error, mine, hits, motion: m, dips, water,
-    note: width && width.score < accuracy ? width.note : diagnose(target, mine, error, width && outside(width, hits, wideAt)), flowNote: flowNote(dips, m, wobble, steady) };
+    note: aim ? aim.note : width && width.score < accuracy ? width.note : diagnose(target, mine, error, width && outside(width, hits, wideAt)), flowNote: flowNote(dips, m, wobble, steady) };
 }
 
 const ellipsePath = ({ x, y, a, b, rot }) => Array.from({ length: 181 }, (_, i) => {
   const u = a * Math.cos(i * Math.PI / 90), v = b * Math.sin(i * Math.PI / 90);
   return { x: x + u * Math.cos(rot) - v * Math.sin(rot), y: y + u * Math.sin(rot) + v * Math.cos(rot) };
 });
+
+/* A line through a dot toward a vanishing point. It may start and end anywhere, so the target is the
+ * true line for as far as yours went. Judged apart: where it aims, whether it passes through the
+ * dot, and how straight it is. */
+function aimed(target, mine) {
+  const { p, v } = target.aim, d = dist(p, v), ux = (v.x - p.x) / d, uy = (v.y - p.y) / d;
+  const W = mine.reduce((s, q) => s + q.w, 0), x = mine.reduce((s, q) => s + q.x * q.w, 0) / W, y = mine.reduce((s, q) => s + q.y * q.w, 0) / W;
+  let xx = 0, yy = 0, xy = 0; for (const q of mine) { xx += q.w * (q.x - x) ** 2; yy += q.w * (q.y - y) ** 2; xy += q.w * (q.x - x) * (q.y - y); }
+  const own = Math.atan2(2 * xy, xx - yy) / 2, nx = -Math.sin(own), ny = Math.cos(own); // the straight line that fits yours
+  let off = own - Math.atan2(uy, ux); off = Math.atan(Math.tan(off)); // which way along it does not matter
+  const along = q => (q.x - p.x) * ux + (q.y - p.y) * uy, path = [mine[0], mine[mine.length - 1]].map(q => ({ x: p.x + ux * along(q), y: p.y + uy * along(q) }));
+  const angle = Math.abs(off) * 180 / Math.PI, miss = Math.abs((p.x - x) * nx + (p.y - y) * ny), bow = Math.sqrt(mine.reduce((s, q) => s + q.w * ((q.x - x) * nx + (q.y - y) * ny) ** 2, 0) / W);
+  const sx = -uy * Math.sign(off), sy = ux * Math.sign(off), way = Math.abs(sy) > Math.abs(sx) ? (sy > 0 ? 'low' : 'high') : (sx > 0 ? 'far right' : 'far left'), px = v => v < 10 ? v.toFixed(1) : Math.round(v);
+  const faults = [[angle / HARSH.AIM / target.sharp, `It aims ${angle.toFixed(1)}\u00b0 too ${way}.`], [miss / HARSH.THROUGH, `It passes ${px(miss)} px from the dot.`], [bow / 6, `It is not straight: it strays ${px(bow)} px from a true line.`]].sort((a, b) => b[0] - a[0]);
+  return { target: { ...target, path, length: dist(...path), size: dist(...path) }, angle, miss, bow, note: faults[0][0] < 0.1 ? `Aimed true, within ${Math.max(0.1, angle).toFixed(1)}\u00b0.` : faults[0][1] };
+}
 
 /* How many times a stroke goes around, and the part of it that is whole laps. */
 function lapsOf(p) {

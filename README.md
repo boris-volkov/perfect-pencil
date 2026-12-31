@@ -22,7 +22,7 @@ Firefox hides the first 10 px or so of every pen stroke ([bug 1716355](https://b
 
 ## Practice
 
-Lines, ellipses, circles, curves, weighted lines, weighted curves, cube circles and cubes, ten levels each. In the weighted drills you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). The first three levels ask for a single thickness, held all the way. In Circles you get the dot in the middle and a short arrow that lies on the circle; the rest is freehand. In Cube circles you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Every stroke has one of eight directions, by the way it is drawn. A direction is clear while your last three tries there average 90, and it can be lost again. Ellipses go every way at once, so they are sorted by size, by shape (narrow to round) and by the way the short axis lies; each ellipse counts for one of each, and each needs at least two tries. Circles are sorted by size and by which way round you went, with three tries each. Holding them all at once moves you up. A curve goes several ways, so each stretch of it is marked for accuracy and thickness on its own and counts for the direction it went; a direction can be clear once those stretches add up to a whole curve. Flow is one movement, so every stretch shares it. The panel shows your average in each.
+Lines, ellipses, circles, curves, vanishing points, weighted lines, weighted curves, cube circles and cubes, ten levels each. In the weighted drills you fill a ribbon of changing thickness by tilting as you draw (needs a pen that reports tilt). The first three levels ask for a single thickness, held all the way. In Circles you get the dot in the middle and a short arrow that lies on the circle; the rest is freehand. In Cube circles you get a cube in perspective and draw the circle that lies on the shaded face; the true ellipse is only shown afterwards. Every stroke has one of eight directions, by the way it is drawn. A direction is clear while your last three tries there average 90, and it can be lost again. Ellipses go every way at once, so they are sorted by size, by shape (narrow to round) and by the way the short axis lies; each ellipse counts for one of each, and each needs at least two tries. Circles are sorted by size and by which way round you went, with three tries each. Holding them all at once moves you up. A curve goes several ways, so each stretch of it is marked for accuracy and thickness on its own and counts for the direction it went; a direction can be clear once those stretches add up to a whole curve. Flow is one movement, so every stretch shares it. The panel shows your average in each.
 
 - **Accuracy** is the RMS distance between the middle of the stroke and the target, measured both ways.
 - **Flow** is whether the stroke was one committed movement. It comes from pen speed: a flowing stroke has a single hump, and every valley between humps is a hesitation. Slowing down for a bend is not counted. A quarter of it is steadiness, how far the line wobbles.
@@ -32,6 +32,10 @@ Lines, ellipses, circles, curves, weighted lines, weighted curves, cube circles 
 - The total is a weighted geometric mean, so one good half cannot rescue the other.
 
 The red number beside each score is how many of the 100 points it cost you, and the shaded stretch on the drawing is the part of the line that cost the most.
+
+### Vanishing points
+
+Two lines that would meet somewhere off the page, and a dot: draw one line through the dot that goes to the same point, in either direction and as long as you like. It is judged on where it aims (in degrees), how close it passes to the dot, and how straight it is. Higher levels put the dot further outside the lines, shorten them, and turn everything further off level.
 
 ### Cubes
 

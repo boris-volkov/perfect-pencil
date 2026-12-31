@@ -389,7 +389,7 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), box: fresh(), letter: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
@@ -474,16 +474,20 @@ const Practice = (() => {
   /* Ellipses: a row each for size, shape and short axis. A bar is your average, the tick a pass,
    * red is clear at this level, and the framed ones are what this target is. */
   function table(s) {
-    const { rows, groups, names } = sorts(), circle = save.kind === 'circle', X = [[88, 48], [88, 48], [80, 39]], icon = i => circle ? [[3.5, 3.5], [6, 6], [9, 9]][i] || [8, 8] : i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
+    const { rows, groups, names } = sorts(), circle = save.kind === 'circle', icon = i => circle ? [[3.5, 3.5], [6, 6], [9, 9]][i] || [8, 8] : i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
     const small = i => { // a little cube, seen the way that group is
       const v = Sketch.look({ yaw: [0.79, 0.79, 0.45, 0.79, 1.12][i], pitch: i === 1 ? -0.55 : 0.55, roll: 0, D: 40, F: 265, at: { x: 0, y: 0 } }), on = e => v.faces.some(f => (e.a >> f.k & 1) === f.side && (e.b >> f.k & 1) === f.side);
       return `<path d="${Sketch.EDGES.filter(on).map(e => 'M' + [e.a, e.b].map(c => `${v.corners[c].x.toFixed(1)} ${v.corners[c].y.toFixed(1)}`).join('L')).join('')}" class="shape"/>`;
     };
+    const meet = i => { // two lines that close in, with the dot
+      const dot = i < 2 ? `<circle cx="-3" cy="${i ? 6.5 : 0}" r="2.6"/>` : '';
+      return `<g transform="rotate(${i < 2 ? 0 : (2 - i) * 90})"><path d="${i === 1 ? 'M-11 -8L10 -3M-11 1L10 0' : 'M-11 -7L10 -1.5M-11 7L10 1.5'}" class="shape"/>${dot}</g>`;
+    };
     const cell = (i, row, col) => {
-      const d = s.dirs[i], x = X[row][0] + col * X[row][1], y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
+      const d = s.dirs[i], wide = groups[row].length < 4, x = wide ? 88 + col * 48 : 80 + col * 39, y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + (save.kind === 'box' ? small(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
+        + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -564,7 +568,7 @@ const Practice = (() => {
     // strokes count for the direction they were really drawn in, ellipses for what they are
     const a = raw[0], b = raw[raw.length - 1], extra = tally(r, s => {
       if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-      else if (target.closed) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
+      else if (target.bins) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
       else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
     });
     show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
@@ -594,6 +598,12 @@ const Practice = (() => {
     if (target.sheet) return drawEdges(g);
     if (target.faces) drawCube(g);
     if (result) costliest(g);
+    if (target.aim) { // the two lines and the dot; once graded, all three carried on toward the point they share
+      const { p, v } = target.aim, line = (a, b) => { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
+      g.lineWidth = 2; for (const [a, b] of target.lines) line(a, b); g.lineWidth = 1.5;
+      if (result) { g.save(); g.lineWidth = 1; g.globalAlpha = 0.5; g.setLineDash([5, 6]); for (const [, b] of target.lines) line(b, v); line(p, v); g.restore(); }
+      dot(p, 4, GUIDE); g.beginPath(); g.arc(p.x, p.y, 10, 0, 7); g.stroke();
+    }
     if (target.circle) { // the dot, and a bit of arc for the size and the way to go
       const { x, y, r, clockwise } = target.circle, k = clockwise ? 1 : -1, half = Math.min(0.45, 45 / r), at = (a, r) => [x + r * Math.cos(a), y + r * Math.sin(a)], end = -Math.PI / 2 + k * half;
       dot(target.circle, 4, GUIDE); g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, -Math.PI / 2 - k * half, end, k < 0); g.stroke();
@@ -604,7 +614,7 @@ const Practice = (() => {
       g.globalAlpha = 0.75; g.beginPath(); (result ? result.target : target).path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.stroke(); g.globalAlpha = 1;
     }
     if (!target.hidden && !target.width && (save.hints || !target.closed)) (save.hints ? target.hints : [target.path[0], target.path[target.path.length - 1]]).forEach(p => dot(p, 4, GUIDE));
-    if (!target.closed) { // ring the start, and point the way past the end
+    if (!target.closed && !target.aim) { // ring the start, and point the way past the end
       const p = target.path, n = p.length - 1, a = p[Math.max(0, n - 6)], b = p[n], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
       const gap = 12 + (target.width ? 4 : 0), at = (f, s) => [b.x + ux * f - uy * s, b.y + uy * f + ux * s];
       g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.beginPath(); g.arc(p[0].x, p[0].y, 9 + (target.width ? target.width[0] / 2 : 0), 0, 7); g.stroke();
