@@ -27,6 +27,8 @@ const SORTS = {
     names: ['small', 'medium size', 'large', 'clockwise', 'counterclockwise'] },
 };
 SORTS.cube = SORTS.ellipse;
+SORTS.tone = { rows: ['Tones', 'Dark side'], groups: [[0, 1, 2], [3, 4, 5, 6]], tries: 1, each: 'kind',
+  names: ['light tones', 'dark tones', 'the full range', 'dark on the right', 'dark at the top', 'dark on the left', 'dark at the bottom'] };
 SORTS.vanish = { rows: ['The dot', 'Toward'], groups: [[0, 1], [2, 3, 4, 5]], tries: 2, each: 'kind',
   names: ['dot between the lines', 'dot outside the lines', 'toward the right', 'toward the top', 'toward the left', 'toward the bottom'] };
 SORTS.box = { rows: ['Seen from', 'Wider side'], groups: [[0, 1], [2, 3, 4]], tries: 2, each: 'view',
@@ -223,6 +225,13 @@ const DRILLS = {
   vanish: {
     name: 'Vanishing points', how: 'Draw a line through the dot that would meet the other two at the same point.',
     make(level, box, want) { return { ...vanish(level, want, box), hidden: true, bins: want.slice(), sharp: 1.03 - 0.03 * level, hints: [] }; },
+  },
+  tone: { // shading, see gradient.js
+    name: 'Gradients', how: 'Shade a smooth change from one tone to the other, and keep it even across. Build it up in light layers.',
+    make(level, box, want) {
+      const t = Gradient.make(level, want, box), corners = [{ x: t.x, y: t.y }, { x: t.x + t.w, y: t.y }, { x: t.x + t.w, y: t.y + t.h }, { x: t.x, y: t.y + t.h }];
+      return { tone: t, sheet: true, hidden: true, corners, path: corners, bins: want.slice(), hints: [] };
+    },
   },
   letter: { // broad-pen lettering, see letters.js
     name: 'Letters', how: '',

@@ -389,7 +389,7 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), tone: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
@@ -437,10 +437,15 @@ const Practice = (() => {
     return from[odds.findIndex(o => (r -= o) <= 0)] ?? from[0];
   }
   let redos = [], rubbing = false; // for the games of many strokes
+  function clean() { // an empty page, or one with the marks that belong to the target
+    engine.load(target.tone ? [{ data: Gradient.lead(target.tone), given: true }] : []);
+    if (target.tone) Gradient.measure(target.tone, tones(0));
+  }
+  const drawn = () => engine.strokes.length - (target.tone ? 1 : 0); // how many strokes are yours
   function next(same) {
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box(), choose());
     redos = []; rubbing = false; pen.stale = true;
-    unflash(); result = null; probe = null; engine.load([]); show(); overlay();
+    unflash(); result = null; probe = null; clean(); show(); overlay();
   }
 
   function show(extra) {
@@ -458,10 +463,10 @@ const Practice = (() => {
     if (!result) return;
     $('score').textContent = `${result.score}%`;
     $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop');
-    document.querySelector('.graph').hidden = !!result.sheet;
+    document.querySelector('.graph').hidden = !!result.sheet && !result.profile; $('lab-acc').textContent = (result.labels || ['Accuracy'])[0]; $('lab-flow').textContent = (result.labels || ['', 'Flow'])[1];
     $('notes').textContent = `${result.note} ${result.flowNote}`;
     for (const e of document.querySelectorAll('.width')) e.hidden = !result.width;
-    $('graph-title').textContent = result.width ? 'Thickness along the line' : 'Speed through the stroke';
+    $('graph-title').textContent = result.profile ? 'Tone from end to end' : result.width ? 'Thickness along the line' : 'Speed through the stroke';
     for (const [id, v] of [['acc', result.accuracy], ['flow', result.flow], ['width', result.width ? result.width.score : 0]]) {
       const lost = Math.round(result.cost.lost[{ acc: 'accuracy', flow: 'flow', width: 'thickness' }[id]]);
       $('bar-' + id).style.width = v + '%'; $('num-' + id).innerHTML = `${Math.round(v)}<em>${lost ? '−' + lost : '&nbsp;'}</em>`;
@@ -479,6 +484,10 @@ const Practice = (() => {
       const v = Sketch.look({ yaw: [0.79, 0.79, 0.45, 0.79, 1.12][i], pitch: i === 1 ? -0.55 : 0.55, roll: 0, D: 40, F: 265, at: { x: 0, y: 0 } }), on = e => v.faces.some(f => (e.a >> f.k & 1) === f.side && (e.b >> f.k & 1) === f.side);
       return `<path d="${Sketch.EDGES.filter(on).map(e => 'M' + [e.a, e.b].map(c => `${v.corners[c].x.toFixed(1)} ${v.corners[c].y.toFixed(1)}`).join('L')).join('')}" class="shape"/>`;
     };
+    const fade = i => { // a little gradient
+      const [lo, hi] = i < 3 ? [[0, 0.4], [0.4, 1], [0, 1]][i] : [0.05, 0.9], n = 7;
+      return `<g transform="rotate(${i < 3 ? 0 : (3 - i) * 90})">${Array.from({ length: n }, (_, k) => `<rect x="${-10.5 + k * 3}" y="-6" width="3.1" height="12" fill="#1c1d20" opacity="${(lo + (hi - lo) * k / (n - 1)).toFixed(2)}"/>`).join('')}<rect x="-10.5" y="-6" width="21" height="12" class="shape"/></g>`;
+    };
     const meet = i => { // two lines that close in, with the dot
       const dot = i < 2 ? `<circle cx="-3" cy="${i ? 6.5 : 0}" r="2.6"/>` : '';
       return `<g transform="rotate(${i < 2 ? 0 : (2 - i) * 90})"><path d="${i === 1 ? 'M-11 -8L10 -3M-11 1L10 0' : 'M-11 -7L10 -1.5M-11 7L10 1.5'}" class="shape"/>${dot}</g>`;
@@ -487,7 +496,7 @@ const Practice = (() => {
       const d = s.dirs[i], wide = groups[row].length < 4, x = wide ? 88 + col * 48 : 80 + col * 39, y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
+        + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'tone' ? fade(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -531,33 +540,33 @@ const Practice = (() => {
   function begin() { // drawing on a graded sheet is another go at the same target
     if (!result) return true;
     if (performance.now() - since < 150) return false; // the pen bouncing as it lifts
-    unflash(); result = null; probe = null; engine.load([]); redos = []; if (target.sheet) show(); overlay(); // the last marks stay in the panel to compare
+    unflash(); result = null; probe = null; clean(); redos = []; if (target.sheet) show(); overlay(); // the last marks stay in the panel to compare
     return true;
   }
   /* Games of many strokes. Each is kept with its samples, so it can be undone, and Done grades them all. */
   function tools() {
     $('sheet').hidden = !target.sheet; $('hands').hidden = !target.letters;
     for (const b of document.querySelectorAll('#hands button')) b.setAttribute('aria-pressed', b.dataset.hand === Letters.hand);
-    $('sheet-undo').disabled = !engine.strokes.length; $('sheet-redo').disabled = !redos.length; $('done').disabled = !engine.strokes.length;
+    $('sheet-undo').disabled = !drawn(); $('sheet-redo').disabled = !redos.length; $('done').disabled = !drawn();
     $('sheet-rub').setAttribute('aria-pressed', rubbing);
   }
   if (Letters.HANDS[save.hand]) Letters.hand = save.hand;
   $('hands').innerHTML = Object.entries(Letters.HANDS).map(([key, h]) => `<button data-hand="${key}" style="font-family: '${h.family}'">${h.name}</button>`).join('');
   for (const b of document.querySelectorAll('#hands button')) b.onclick = () => { if (Letters.hand === b.dataset.hand) return; save.hand = Letters.hand = b.dataset.hand; keep(); next(); };
   const drawing = () => target && target.sheet && !result && !pen.active;
-  function undo() { if (drawing() && engine.strokes.length) { redos.push(engine.pop()); tools(); } }
+  function undo() { if (drawing() && drawn()) { redos.push(engine.pop()); tools(); } }
   function redo() { if (drawing() && redos.length) { const s = redos.pop(); engine.stamps(s.data); engine.push(s); tools(); } }
   function rub() { if (drawing()) { rubbing = !rubbing; pen.stale = true; tools(); } }
   function done() {
     if (!drawing()) return;
     if (engine.lost) return toast('The graphics card is restarting. Try again in a moment.');
-    const strokes = engine.strokes.filter(s => !s.rub).map(s => s.raw);
-    const r = target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
+    const strokes = engine.strokes.filter(s => !s.rub && !s.given).map(s => s.raw);
+    const r = target.tone ? Gradient.grade(target.tone, tones(0)) : target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
     if (r.reject) return toast(r.reject);
     const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
     rubbing = false; pen.stale = true; show(extra);
     const xs = target.corners.map(p => p.x), ys = target.corners.map(p => p.y);
-    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters ? Math.max(box().y, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
+    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters || target.tone ? Math.max(box().y, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
   }
   function end(raw, data, tool) {
     if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER }); redos = []; return tools(); }
@@ -594,6 +603,7 @@ const Practice = (() => {
     if (mode !== 'practice' || !target) return;
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
+    if (target.tone) { if (result) Gradient.drawMap(g, target.tone, result); return Gradient.draw(g, target.tone, GUIDE); }
     if (target.letters) { if (result) Letters.drawWrong(g, result); return Letters.draw(g, target.letters, GUIDE); }
     if (target.sheet) return drawEdges(g);
     if (target.faces) drawCube(g);
@@ -707,8 +717,9 @@ const Practice = (() => {
 
   function graph() {
     const c = $('speed'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1, g = c.getContext('2d');
-    if (!w || !result || result.sheet) return;
+    if (!w || !result || (result.sheet && !result.profile)) return;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+    if (result.profile) return Gradient.graph(g, w, h, result);
     if (result.width) return widthGraph(g, w, h);
     const v = result.motion.speed, n = v.length - 1, floor = h - 2;
     const x = i => i / n * w, y = s => floor - s / result.motion.top * (h - 8);
@@ -757,7 +768,7 @@ const Practice = (() => {
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
   for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
   return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; },
-    undo, redo, rub, done, get sheet() { return !!(target && target.sheet); }, get rubbing() { return rubbing; }, get busy() { return drawing() && engine.strokes.length > 0; } };
+    undo, redo, rub, done, get sheet() { return !!(target && target.sheet); }, get rubbing() { return rubbing; }, get busy() { return drawing() && drawn() > 0; } };
 })();
 
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Perfect Pencil</title>
-<meta name="claude:search" content="A drawing app with a tilt-sensitive pencil in black, white, red, yellow or blue and an eraser to match, whose marks come from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses, freehand circles, curves, ribbons of changing thickness and circles on the faces of cubes, lines to aim at an unseen vanishing point, unfinished cubes to complete in perspective, and broad-pen calligraphy, on accuracy and on flow, with a graph of pen speed that marks hesitations. Warm grey toned paper, a slate bar, dark blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
+<meta name="claude:search" content="A drawing app with a tilt-sensitive pencil in black, white, red, yellow or blue and an eraser to match, whose marks come from the shape of its sharpened tip, with a window showing the pencil in profile. A practice mode grades lines, ellipses, freehand circles, curves, ribbons of changing thickness and circles on the faces of cubes, lines to aim at an unseen vanishing point, unfinished cubes to complete in perspective, gradients to shade, and broad-pen calligraphy, on accuracy and on flow, with a graph of pen speed that marks hesitations. Warm grey toned paper, a slate bar, dark blue guides, red pencil marks. Also: sketch pad, line drawing trainer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&family=Covered+By+Your+Grace&display=swap">
@@ -37,6 +37,7 @@
     <button data-kind="vanish">Vanishing points</button>
     <button data-kind="cube">Cube circles</button>
     <button data-kind="box">Cubes</button>
+    <button data-kind="tone">Gradients</button>
     <button data-kind="letter">Letters</button>
   </div>
 </header>
@@ -61,8 +62,8 @@
   <div id="result" hidden>
     <div class="mark"><output id="score"></output><p id="notes"></p></div>
     <dl>
-      <dt>Accuracy</dt><dd><i id="bar-acc"></i></dd><dd id="num-acc"></dd>
-      <dt>Flow</dt><dd><i id="bar-flow"></i></dd><dd id="num-flow"></dd>
+      <dt id="lab-acc">Accuracy</dt><dd><i id="bar-acc"></i></dd><dd id="num-acc"></dd>
+      <dt id="lab-flow">Flow</dt><dd><i id="bar-flow"></i></dd><dd id="num-flow"></dd>
       <dt class="width" hidden>Thickness</dt><dd class="width" hidden><i id="bar-width"></i></dd><dd class="width" id="num-width" hidden></dd>
     </dl>
     <div class="graph">
@@ -89,7 +90,7 @@
   <p>Marks the tip of the pencil. A tilted lead draws beside its tip, so the mark lands off center.</p>
   <label><input type="checkbox" id="set-dev"> Developer tools</label>
   <p>Adds a level picker and reset buttons to the practice panel.</p>
-  <p id="version">Version: Dec 30, 4:42 pm</p>
+  <p id="version">Version: Dec 30, 5:02 pm</p>
 </section>
 
 <section id="log" hidden aria-label="Pen events">
@@ -106,6 +107,7 @@
 <script src="js/sketch.js"></script>
 <script src="js/letterfonts.js"></script>
 <script src="js/letters.js"></script>
+<script src="js/gradient.js"></script>
 <script src="js/drills.js"></script>
 <script src="js/app.js"></script>
 </body>

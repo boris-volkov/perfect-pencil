@@ -206,6 +206,16 @@ class Stroke {
   take() { const o = new Float32Array(this.out); this.out = []; return o; }
 }
 
+/* A patch of even tone, 0..1 as it looks on the page, laid down as many small overlapping stamps.
+ * Works the page shader backwards to find how much lead that takes. */
+function patch({ x, y, w, h }, tone) {
+  const sum = c => c[0] + c[1] + c[2], k = LEAD.RESIST - 1, full = 1 - Math.pow(1 + k * 7.6 * LEAD.TONE, -1 / k);
+  const d = Math.min(0.98, tone / (1 - sum(PENCILS[0].color) / sum(PAPER))) * full, m = (Math.pow(1 - d, -k) - 1) / k / LEAD.TONE;
+  const R = 3.2, S = 1.3, each = m / (Math.PI * R * R / (S * S) * 0.767 * 0.94), flow = 1 - Math.exp(-each), out = [];
+  for (let j = y + 1.6; j <= y + h - 1.6; j += S) for (let i = x + 1.6; i <= x + w - 1.6; i += S) out.push(i, j, R, R, 0, flow, 1);
+  return new Float32Array(out);
+}
+
 /* ---- paper ------------------------------------------------------------- */
 function makeGrain(size) { // tileable value noise, equalised so heights are uniform 0..1
   let seed = 7;
@@ -457,6 +467,6 @@ function drawTip(canvas, tilt, pressure, pencil = 0) { // drawn at actual size w
   return k;
 }
 
-root.Pencil = { LEAD, RUBBER, PAPER, PENCILS, ERASER, contact, ink, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, RUBBER, PAPER, PENCILS, ERASER, contact, ink, patch, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);
