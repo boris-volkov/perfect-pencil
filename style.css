@@ -17,7 +17,8 @@ button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 2px solid var(--lead); outline-offset: -3px; }
 @media (hover: hover) { button:not(:disabled):hover { background: rgb(35 34 38 / .09); } header button:not(:disabled):hover { background: rgb(255 255 255 / .13); } }
 
-header { position: fixed; inset: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; background: var(--slate); color: var(--cream); }
+header { position: fixed; inset: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; background: var(--slate); color: var(--cream);
+  opacity: .999; } /* under a fully solid header, Chromium trims the page at the wrong end: a black strip along the bottom */
 header div { display: flex; flex-wrap: wrap; }
 header :focus-visible { outline-color: var(--cream); }
 header [aria-pressed=true], header [aria-expanded=true] { box-shadow: inset 0 -3px var(--cream); border-radius: 0; }
@@ -98,7 +99,7 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
   text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper), 0 0 6px var(--paper); opacity: 0; transition: opacity .18s; pointer-events: none; }
 #flash.on { opacity: 1; transition: none; }
 
-#toast { position: fixed; left: 50%; top: 68px; transform: translateX(-50%); background: var(--lead); color: #fff; padding: 9px 16px; border-radius: 4px;
+#toast { position: fixed; left: 50%; top: calc(var(--bar, 52px) + 16px); transform: translateX(-50%); background: var(--lead); color: #fff; padding: 9px 16px; border-radius: 4px;
   opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
 #toast.on { opacity: 1; }
 

@@ -397,7 +397,7 @@ const Practice = (() => {
    * is clear while they average a pass, so it can be lost again. skill is a slower running
    * average over all time, shown until there are scores at this level. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
-  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), tone: fresh(), weight: fresh(), weightcurve: fresh() };
+  let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), tone: fresh(), copy: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   if (!Drills.DRILLS[save.kind]) save.kind = 'ellipse'; // a drill that has since been taken out
   for (const kind in Drills.DRILLS) {
@@ -493,6 +493,7 @@ const Practice = (() => {
       const v = Sketch.look({ yaw: [0.79, 0.79, 0.45, 0.79, 1.12][i], pitch: i === 1 ? -0.55 : 0.55, roll: 0, D: 40, F: 265, at: { x: 0, y: 0 } }), on = e => v.faces.some(f => (e.a >> f.k & 1) === f.side && (e.b >> f.k & 1) === f.side);
       return `<path d="${Sketch.EDGES.filter(on).map(e => 'M' + [e.a, e.b].map(c => `${v.corners[c].x.toFixed(1)} ${v.corners[c].y.toFixed(1)}`).join('L')).join('')}" class="shape"/>`;
     };
+    const figure = i => `<path d="${['M-9 5L-5 -7L8 -4L6 7Z', 'M-9 1C-9 -9 1 -8 4 -5C9 0 10 7 3 7C-3 7 -9 9 -9 1Z', 'M-9 5L-5 -7L8 -4L6 7ZM-5 -7L0 2L6 7', 'M-6 -9H6V9H-6Z', 'M-8 -8H8V8H-8Z', 'M-10 -6H10V6H-10Z'][i]}" class="shape"/>`;
     const fade = i => { // a little gradient
       const [lo, hi] = i < 3 ? [[0, 0.4], [0.4, 1], [0, 1]][i] : [0.05, 0.9], n = 7;
       return `<g transform="rotate(${i < 3 ? 0 : (3 - i) * 90})">${Array.from({ length: n }, (_, k) => `<rect x="${-10.5 + k * 3}" y="-6" width="3.1" height="12" fill="#1c1d20" opacity="${(lo + (hi - lo) * k / (n - 1)).toFixed(2)}"/>`).join('')}<rect x="-10.5" y="-6" width="21" height="12" class="shape"/></g>`;
@@ -505,7 +506,7 @@ const Practice = (() => {
       const d = s.dirs[i], wide = groups[row].length < 4, x = wide ? 88 + col * 48 : 80 + col * 39, y = 13 + row * 34, v = standing(d) ?? 0, [a, b] = icon(i), turn = i < 6 || circle ? 0 : 90 - (i - 6) * 45;
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
-        + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'tone' ? fade(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
+        + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'tone' ? fade(i) : save.kind === 'copy' ? figure(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
         + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
@@ -570,12 +571,12 @@ const Practice = (() => {
     if (!drawing()) return;
     if (engine.lost) return toast('The graphics card is restarting. Try again in a moment.');
     const strokes = engine.strokes.filter(s => !s.rub && !s.given).map(s => s.raw);
-    const r = target.tone ? Gradient.grade(target.tone, tones(0)) : target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
+    const r = target.copy ? Copy.grade(strokes, target.copy, tones()) : target.tone ? Gradient.grade(target.tone, tones(0)) : target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
     if (r.reject) return toast(r.reject);
     const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
     rubbing = false; pen.stale = true; show(extra);
     const xs = target.corners.map(p => p.x), ys = target.corners.map(p => p.y);
-    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters || target.tone ? Math.max(box().y, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
+    flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters || target.tone || target.copy ? Math.max(box().y, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
   }
   function end(raw, data, tool) {
     if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER }); redos = []; return tools(); }
@@ -612,6 +613,7 @@ const Practice = (() => {
     if (mode !== 'practice' || !target) return;
     const dot = (p, r, fill) => { g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     g.strokeStyle = GUIDE; g.lineWidth = 1.5; g.lineCap = 'round';
+    if (target.copy) return Copy.draw(g, target.copy, result, GUIDE, RED);
     if (target.tone) { if (result) Gradient.drawMap(g, target.tone, result); return Gradient.draw(g, target.tone, GUIDE); }
     if (target.letters) { if (result) Letters.drawWrong(g, result); return Letters.draw(g, target.letters, GUIDE); }
     if (target.sheet) return drawEdges(g);

@@ -133,9 +133,8 @@ const spot = (p, c) => { // where a corner is, in words
   return [a, b].filter(Boolean).join(' ');
 };
 
-/* strokes: [raw], each a list of samples as the grader gets them. dark(x, y): how dark the page is there now. */
-function grade(strokes, t, level, dark) {
-  const H = Grade.HARSH, C = CUBES, P = i => [t.corners[EDGES[i].a], t.corners[EDGES[i].b]], long = i => dist(...P(i));
+/* The strokes as they are on the page now, cut at corners: how dark each bit is, and how much it counts. */
+function seen(strokes, dark) {
   let all = strokes.map(raw => raw.map(q => ({ ...q, x: q.mx ?? q.x, y: q.my ?? q.y, sx: q.x, sy: q.y }))).flatMap(pieces);
   // A faint line looks dark where another crosses it: drop dark runs too short to be its own.
   const wide = (v, f) => v.map((_, i) => f(...v.slice(Math.max(0, i - 3), i + 4)));
@@ -145,11 +144,18 @@ function grade(strokes, t, level, dark) {
     return { raw, pts, length: Grade.lengthOf(raw) };
   });
   const tones = all.flatMap(p => p.pts.map(q => q.dark)).sort((a, b) => a - b), top = tones[Math.floor(tones.length * 0.95)] || 0;
-  if (top < 0.04) return { reject: 'Draw the missing edges, then press Done.' };
+  if (top < 0.04) return null;
   const inks = all.flatMap(p => p.pts.filter(q => q.dark > 0.2 * top).map(q => q.ink)).sort((a, b) => a - b), hard = inks[Math.floor(inks.length * 0.95)] || 1;
   // tone: how dark the page is there. own: no darker than this stroke made it, so that construction
   // under a finished edge still counts as construction.
-  for (const p of all) { for (const q of p.pts) { q.tone = Math.min(1, q.dark / top); q.own = Math.min(q.tone, q.ink / hard); q.w = q.own ** H.SOFT; } p.tone = mean(p.pts.map(q => q.own)); }
+  for (const p of all) { for (const q of p.pts) { q.tone = Math.min(1, q.dark / top); q.own = Math.min(q.tone, q.ink / hard); q.w = q.own ** Grade.HARSH.SOFT; } p.tone = mean(p.pts.map(q => q.own)); }
+  return all;
+}
+
+/* strokes: [raw], each a list of samples as the grader gets them. dark(x, y): how dark the page is there now. */
+function grade(strokes, t, level, dark) {
+  const H = Grade.HARSH, C = CUBES, P = i => [t.corners[EDGES[i].a], t.corners[EDGES[i].b]], long = i => dist(...P(i));
+  const all = seen(strokes, dark); if (!all) return { reject: 'Draw the missing edges, then press Done.' };
 
   // give each piece to the edge it fits best; going over given or hidden edges is neither here nor there
   const typical = mean(t.missing.map(long)), edges = t.missing.map(i => ({ i, k: EDGES[i].k, P: P(i), length: long(i), pieces: [] }));
@@ -232,6 +238,6 @@ function explain(t, edges) {
   return faults.sort((a, b) => b[0] - a[0])[0][1];
 }
 
-root.Sketch = { pieces, CUBES, EDGES, look, cube, grade };
+root.Sketch = { pieces, seen, CUBES, EDGES, look, cube, grade };
 if (typeof module !== 'undefined') module.exports = root.Sketch;
 })(typeof window === 'undefined' ? globalThis : window);
