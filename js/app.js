@@ -62,7 +62,7 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
 /* ---- settings ---------------------------------------------------------------------- */
-const prefs = { shadow: true, crosshair: true, dev: false };
+const prefs = { shadow: true, crosshair: true, records: true, dev: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
 function settings(open) {
   if ($('settings').hidden === !open) return;
@@ -152,11 +152,7 @@ function level(a) {
   all.forEach(p => a.stroke.add(p));
 }
 
-/* What the grader gets for each sample: where the stylus was, and the mark it made. */
-function record(p, type) {
-  const k = contact(p.tilt, p.pressure), off = Math.max(0, k.a - k.b), lx = Math.cos(p.az), ly = Math.sin(p.az);
-  return { x: p.x, y: p.y, t: p.t, ink: type === 'pen' ? ink(p.pressure, p.tilt) : 1, a: k.a, b: k.b, lx, ly, mx: p.x + off * lx, my: p.y + off * ly };
-}
+const record = Records.sample; // what the grader gets for each sample
 
 function feed(e) {
   const a = pen.active, list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
@@ -310,7 +306,7 @@ function finish(e) {
   const tilts = a.points.map(p => p.tilt * 180 / Math.PI), big = a.points.reduce((m, p) => { const k = contact(p.tilt, p.pressure, a.stroke.pencil); return k.a > m.a ? k : m; }, { a: 0, b: 0 });
   log.say(`${mode === 'practice' ? 'practice, ' : ''}${Pencil.PENCILS[a.stroke.pencil].name}${pen.flip ? ' (eraser end)' : ''}: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure, tilt ${Math.round(Math.min(...tilts))} to ${Math.round(Math.max(...tilts))}, ${a.lent ? 'borrowed from hovering, ' : ''}patch up to ${Math.round(big.a * 2)} x ${Math.round(big.b * 2)} px`);
   const data = join(a.data);
-  if (mode === 'practice') return Practice.end(a.raw, data, a.stroke.pencil);
+  if (mode === 'practice') return Practice.end(a.raw, data, a.stroke.pencil, { type: a.type, points: a.points });
   const s = { id: ++page.seq, data };
   engine.push(s); page.redo = []; page.cleared = null;
   store.run(o => o.put(s)); buttons();
@@ -368,18 +364,36 @@ $('clear').onclick = () => {
 
 let hosted = null; // inside a claude.ai page, files are saved through the host
 if (window.claude && claude.use) claude.use('downloads').then(d => { hosted = d; }, () => {});
+const stamp = () => { const now = new Date(), two = n => String(n).padStart(2, '0'); return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`; };
+async function download(blob, filename) {
+  if (hosted) return void await hosted.save({ filename, data: blob });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 $('save').onclick = () => {
   engine.draw();
-  paper.toBlob(async blob => {
-    const now = new Date(), two = n => String(n).padStart(2, '0');
-    const filename = `pencil-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.png`;
-    try {
-      if (hosted) return void await hosted.save({ filename, data: blob });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    } catch (e) { toast('The drawing was not saved.'); }
-  });
+  paper.toBlob(async blob => { try { await download(blob, `pencil-${stamp()}.png`); } catch (e) { toast('The drawing was not saved.'); } });
 };
+
+/* ---- records ---------------------------------------------------------------------------------- */
+const pressTwice = (id, text, act) => { // what cannot be undone takes a second press
+  const b = $(id); let timer; const calm = () => { clearTimeout(timer); b.classList.remove('sure'); b.textContent = text; };
+  b.onclick = () => { if (b.classList.contains('sure')) { calm(); act(); return; } b.classList.add('sure'); b.textContent = 'Press again'; timer = setTimeout(calm, 3000); };
+};
+async function showRecords() {
+  settings(false); let all; try { all = await Records.tries(); } catch (e) { return toast('This browser does not keep records.'); }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // ask the browser not to throw them out when space runs low
+  const round = v => v === null ? '' : Math.round(v), levels = Practice.levels, rows = Records.sum(all, [...document.querySelectorAll('#kinds button')].map(b => b.dataset.kind)), most = r => Math.max(1, ...r.bins);
+  $('records-sum').textContent = all.length ? `${all.length} tries since ${new Date(all[0].at).toLocaleDateString()}, in this browser only.` : 'Nothing yet. Every practice try will be added here.';
+  $('records-table').innerHTML = '<thead><tr><th>Game</th><th>Level</th><th>Tries</th><th title="The middle score of first tries at a new target">First try</th><th title="The middle score of all tries">All tries</th><th title="How the scores are spread, from 0 on the left to 100">Spread</th><th title="Share of tries that scored 90 or more">90 or up</th><th title="Tries it took to clear a level, on average">Tries per level</th></tr></thead><tbody>'
+    + rows.map(r => `<tr class="${r.tries ? '' : 'none'}"><th>${Drills.DRILLS[r.kind].name}</th><td>${levels(r.kind)}</td><td>${r.tries}</td><td>${round(r.first)}</td><td>${round(r.typical)}</td><td class="spread">${r.bins.map((n, i) => `<i class="${i === 9 ? 'good' : ''}" style="height:${n ? Math.max(8, 100 * n / most(r)) : 0}%"></i>`).join('')}</td><td>${r.pass === null ? '' : Math.round(r.pass * 100) + '%'}</td><td>${r.climb === null ? '' : r.climb.toFixed(r.climb < 10 ? 1 : 0)}</td></tr>`).join('') + '</tbody>';
+  $('records-save').disabled = $('records-clear').disabled = !all.length; $('records').hidden = false;
+}
+$('open-records').onclick = showRecords; $('records-close').onclick = () => { $('records').hidden = true; };
+$('records-save').onclick = async () => {
+  try { await download(await Records.file({ saved: Date.now(), site: location.origin, browser: navigator.userAgent, version: $('version').textContent, progress: Practice.progress() }), `pencil-records-${stamp()}.json`); } catch (e) { toast('The records were not saved.'); }
+};
+pressTwice('records-clear', 'Delete all', async () => { try { await Records.clear(); toast('Records deleted.'); showRecords(); } catch (e) { toast('The records were not deleted.'); } });
 
 function sample() { // first visit: one stroke that goes from upright to laid down
   const s = new Stroke(), w = Math.min(innerWidth * 0.62, 620), x0 = (innerWidth - w) / 2, y0 = innerHeight * 0.4;
@@ -451,6 +465,7 @@ const Practice = (() => {
   }
   const drawn = () => engine.strokes.length - (target.tone ? 1 : 0); // how many strokes are yours
   function next(same) {
+    if (!same || !target) go = 0; go++; shown = performance.now(); undone = 0;
     if (!same || !target) target = Drills.make(save.kind, save[save.kind].level, box(), choose());
     redos = []; rubbing = false; pen.stale = true;
     unflash(); result = null; probe = null; clean(); show(); overlay();
@@ -551,6 +566,7 @@ const Practice = (() => {
   function begin() { // drawing on a graded sheet is another go at the same target
     if (!result) return true;
     if (performance.now() - since < 150) return false; // the pen bouncing as it lifts
+    go++; shown = performance.now(); undone = 0;
     unflash(); result = null; probe = null; clean(); redos = []; if (target.sheet) show(); overlay(); // the last marks stay in the panel to compare
     return true;
   }
@@ -565,24 +581,37 @@ const Practice = (() => {
   $('hands').innerHTML = Object.entries(Letters.HANDS).map(([key, h]) => `<button data-hand="${key}" style="font-family: '${h.family}'">${h.name}</button>`).join('');
   for (const b of document.querySelectorAll('#hands button')) b.onclick = () => { if (Letters.hand === b.dataset.hand) return; save.hand = Letters.hand = b.dataset.hand; keep(); next(); };
   const drawing = () => target && target.sheet && !result && !pen.active;
-  function undo() { if (drawing() && drawn()) { redos.push(engine.pop()); tools(); } }
+  function undo() { if (drawing() && drawn()) { redos.push(engine.pop()); undone++; tools(); } }
   function redo() { if (drawing() && redos.length) { const s = redos.pop(); engine.stamps(s.data); engine.push(s); tools(); } }
   function rub() { if (drawing()) { rubbing = !rubbing; pen.stale = true; tools(); } }
+  /* Records: each try with its target and pen samples, see records.js. */
+  let go = 0, shown = 0, undone = 0; // which try at this target, since when it has been waiting, strokes taken back
+  const version = $('version').textContent.replace('Version: ', '');
+  function file(r, level, strokes, fresh) { // fresh: the first try at this level
+    if (!prefs.records || !strokes.length) return;
+    const s = save[save.kind], all = strokes.filter(k => k.points.length), whole = v => Math.round(v * 10) / 10; if (!all.length) return;
+    const start = all[0].points[0].t, last = all[all.length - 1].points, line = { at: Date.now(), kind: save.kind, level, go, version, wait: Math.round(start - shown), took: Math.round(last[last.length - 1].t - start), strokes: all.length, undone, pen: all[0].type, hints: save.hints, w: innerWidth, h: innerHeight, dpr: devicePixelRatio };
+    if (r.reject) line.reject = r.reject;
+    else Object.assign(line, { score: r.score, accuracy: whole(r.accuracy), flow: whole(r.flow), width: r.width ? whole(r.width.score) : undefined, lost: r.cost && r.cost.lost && Object.values(r.cost.lost).map(whole), note: `${r.note} ${r.flowNote}`, parts: r.parts && r.parts.map(p => [p.dir, whole(p.score), whole(p.share * 100)]), bins: r.now || target.bins || undefined, dir: target.dir, fresh: fresh || undefined, up: s.level > level || undefined, clear: s.dirs.filter(d => d.clear).length });
+    Records.add(line, target, all).catch(e => { if (!file.failed) toast('This browser would not keep the record.'); file.failed = true; });
+  }
   function done() {
     if (!drawing()) return;
     if (engine.lost) return toast('The graphics card is restarting. Try again in a moment.');
     const strokes = engine.strokes.filter(s => !s.rub && !s.given).map(s => s.raw);
     const r = target.mirror ? Mirror.grade(strokes, target.mirror, tones()) : target.copy ? Copy.grade(strokes, target.copy, tones()) : target.tone ? Gradient.grade(target.tone, tones(0)) : target.letters ? Letters.grade(strokes, target.letters, tones(0)) : Sketch.grade(strokes, target, save[save.kind].level, tones());
     if (r.reject) return toast(r.reject);
-    const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); });
+    const { level } = save[save.kind], before = !save[save.kind].dirs.some(d => d.last.length);
+    const extra = tally(r, s => { for (const i of target.bins) credit(s.dirs[i], r.score); }); file(r, level, engine.strokes.filter(s => s.pen).map(s => ({ ...s.pen, rub: s.rub })), before);
     rubbing = false; pen.stale = true; show(extra);
     const xs = target.corners.map(p => p.x), ys = target.corners.map(p => p.y);
     flashAt({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: target.letters || target.tone || target.copy || target.mirror ? Math.max(box().y + 44, Math.min(...ys) - 50) : (Math.min(...ys) + Math.max(...ys)) / 2 }, r.score, 2 * FLASH); overlay();
   }
-  function end(raw, data, tool) {
-    if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER }); redos = []; return tools(); }
+  function end(raw, data, tool, from) {
+    if (target.sheet) { engine.push({ data, raw, rub: tool === ERASER, pen: from }); redos = []; return tools(); }
     const r = Grade.grade(raw, target);
-    if (r.reject) { engine.load([]); return toast(r.reject); }
+    const { level } = save[save.kind], before = !save[save.kind].dirs.some(d => d.last.length);
+    if (r.reject) { engine.load([]); file(r, level, [from]); return toast(r.reject); }
     engine.push({ data });
     if (raw[0].lx) Drills.lean = Math.atan2(raw[raw.length >> 1].ly, raw[raw.length >> 1].lx);
     // strokes count for the direction they were really drawn in, ellipses for what they are
@@ -591,6 +620,7 @@ const Practice = (() => {
       else if (target.bins) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
       else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
     });
+    file(r, level, [from], before);
     show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
   }
   function tally(r, give) { // keep the score, and say what it won or lost
@@ -763,13 +793,9 @@ const Practice = (() => {
     const s = save[save.kind]; s.level = Number(e.target.value); for (const d of s.dirs) { d.last = []; d.clear = false; }
     keep(); next(); e.target.blur();
   };
-  const twice = (id, text, act) => { // a reset cannot be undone, so it takes a second press
-    const b = $(id); let timer; const calm = () => { clearTimeout(timer); b.classList.remove('sure'); b.textContent = text; };
-    b.onclick = () => { if (b.classList.contains('sure')) { calm(); act(); return; } b.classList.add('sure'); b.textContent = 'Press again'; timer = setTimeout(calm, 3000); };
-  };
   const over = (kinds, text) => { for (const k of kinds) save[k] = blank(k); keep(); next(); toast(text); };
-  twice('dev-reset', 'Reset game', () => over([save.kind], `${Drills.DRILLS[save.kind].name}: progress reset.`));
-  twice('dev-all', 'Reset all', () => over(Object.keys(Drills.DRILLS), 'All practice progress reset.'));
+  pressTwice('dev-reset', 'Reset game', () => over([save.kind], `${Drills.DRILLS[save.kind].name}: progress reset.`));
+  pressTwice('dev-all', 'Reset all', () => over(Object.keys(Drills.DRILLS), 'All practice progress reset.'));
 
   Letters.ready.then(() => { if (mode === 'practice' && target && target.letters && !engine.strokes.length) next(); });
 
@@ -780,7 +806,7 @@ const Practice = (() => {
   $('copy-log').onclick = async () => { try { await navigator.clipboard.writeText($('events').value); toast('Copied.'); } catch (e) { $('events').select(); toast('Selected. Press Ctrl or Cmd + C.'); } };
   $('hints').onchange = e => { save.hints = e.target.checked; keep(); overlay(); };
   for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { save.kind = b.dataset.kind; keep(); next(); };
-  return { next, begin, end, overlay, redraw() { graph(); overlay(); }, get graded() { return !!result; },
+  return { next, begin, end, overlay, levels: kind => save[kind].level, progress: () => Object.fromEntries(Object.keys(Drills.DRILLS).map(k => [k, save[k]])), redraw() { graph(); overlay(); }, get graded() { return !!result; },
     undo, redo, rub, done, get sheet() { return !!(target && target.sheet); }, get rubbing() { return rubbing; }, get busy() { return drawing() && drawn() > 0; } };
 })();
 
@@ -800,7 +826,7 @@ $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () 
 
 addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) log.toggle();
-  if (e.key === 'Escape') settings(false);
+  if (e.key === 'Escape') { settings(false); $('records').hidden = true; }
   if (e.key === 'Shift') { pen.shift = true; pen.tilt = 70 * Math.PI / 180; pen.stale = true; }
   if (mode === 'draw' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   if (mode === 'draw' && engine && !e.ctrlKey && !e.metaKey && !e.altKey) {
