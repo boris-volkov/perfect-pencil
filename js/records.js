@@ -63,6 +63,7 @@ const add = (line, target, strokes) => run('readwrite', (tries, ink) => { // bot
   r.onsuccess = () => ink.add({ id: r.result, ...rest }); return r;
 });
 const tries = () => run('readonly', t => t.getAll());
+const count = () => run('readonly', t => t.count());
 const clear = () => run('readwrite', (t, ink) => { t.clear(); ink.clear(); });
 async function file(about) { // everything, one try to a line; read a few hundred at a time to spare memory
   const parts = [JSON.stringify({ app: 'perfect-pencil', format: 1, ...about }).slice(0, -1) + ',"tries":[\n']; let from = 0, first = true;
@@ -85,5 +86,5 @@ function sum(all, kinds) {
   });
 }
 
-root.Records = { add, tries, clear, file, sum, sample, pack, unpack, shrink, restore };
+root.Records = { add, tries, count, clear, file, sum, sample, pack, unpack, shrink, restore };
 })(typeof window === 'undefined' ? globalThis : window);

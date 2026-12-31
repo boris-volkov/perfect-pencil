@@ -67,6 +67,7 @@ try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-setti
 function settings(open) {
   if ($('settings').hidden === !open) return;
   $('settings').hidden = !open; $('open-settings').setAttribute('aria-expanded', open);
+  if (open) Records.count().then(n => { $('open-records').textContent = n ? `Records (${n})` : 'Records'; }, () => {});
 }
 $('open-settings').onclick = () => settings($('settings').hidden);
 const wear = () => { document.body.classList.toggle('no-crosshair', !prefs.crosshair); document.body.classList.toggle('dev', prefs.dev); };
@@ -389,7 +390,7 @@ async function showRecords() {
     + rows.map(r => `<tr class="${r.tries ? '' : 'none'}"><th>${Drills.DRILLS[r.kind].name}</th><td>${levels(r.kind)}</td><td>${r.tries}</td><td>${round(r.first)}</td><td>${round(r.typical)}</td><td class="spread">${r.bins.map((n, i) => `<i class="${i === 9 ? 'good' : ''}" style="height:${n ? Math.max(8, 100 * n / most(r)) : 0}%"></i>`).join('')}</td><td>${r.pass === null ? '' : Math.round(r.pass * 100) + '%'}</td><td>${r.climb === null ? '' : r.climb.toFixed(r.climb < 10 ? 1 : 0)}</td></tr>`).join('') + '</tbody>';
   $('records-save').disabled = $('records-clear').disabled = !all.length; $('records').hidden = false;
 }
-$('open-records').onclick = showRecords; $('records-close').onclick = () => { $('records').hidden = true; };
+$('open-records').onclick = () => showRecords().catch(e => { console.error(e); toast('The records could not be shown.'); }); $('records-close').onclick = () => { $('records').hidden = true; };
 $('records-save').onclick = async () => {
   try { await download(await Records.file({ saved: Date.now(), site: location.origin, browser: navigator.userAgent, version: $('version').textContent, progress: Practice.progress() }), `pencil-records-${stamp()}.json`); } catch (e) { toast('The records were not saved.'); }
 };
