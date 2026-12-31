@@ -89,6 +89,11 @@ function read(e) { // one pointer sample -> what the pencil needs
       const u = Math.tan((e.tiltX || 0) * Math.PI / 180), v = Math.tan((e.tiltY || 0) * Math.PI / 180);
       p.tilt = Math.atan(Math.hypot(u, v)); p.az = Math.atan2(v, u);
     }
+    // Some pens stop reporting tilt once they touch, above all their eraser end. Exactly upright,
+    // from a pen that was leaning a moment ago, means there is no reading: keep the last lean.
+    const L = pen.lean, none = p.tilt < 0.002;
+    if (!none) pen.lean = { tilt: p.tilt, az: p.az, t: p.t };
+    else if (p.pressure > 0 && L && L.tilt > 0.1 && (pen.active ? pen.active.lent || p.t - L.t < 1500 : p.t - L.t < 1500)) { p.tilt = L.tilt; p.az = L.az; if (pen.active) pen.active.lent = true; }
   } else { // mouse and finger: invent a believable hand
     const a = pen.active;
     let v = 0;
@@ -160,6 +165,7 @@ function feed(e) {
     if (a.last && s.timeStamp < a.last.t && (a.early || !(s.pressure > 0))) continue;
     if (a.last && s.pointerType === 'pen' && !(s.pressure > 0)) continue; // a leftover from hovering
     const p = read(s);
+    if (s !== e && s.pointerType === 'pen' && p.tilt < 0.002) { const q = read(e); p.tilt = q.tilt; p.az = q.az; } // a sample inside the event can lack what the event has
     if (a.last) p.t = Math.max(p.t, a.last.t + 0.01);
     if (a.last && p.x === a.last.x && p.y === a.last.y && s.pointerType !== 'pen') continue;
     if (a.landing) a.landing.all.push(p); else { a.stroke.add(p); a.points.push(p); }
@@ -302,7 +308,7 @@ function finish(e) {
   a.stroke.end(); flush(a); pen.active = null; pen.over = null;
   if (a.points.length > 5) pen.firm = a.points.map(p => p.pressure).sort((p, q) => p - q)[a.points.length >> 1];
   const tilts = a.points.map(p => p.tilt * 180 / Math.PI), big = a.points.reduce((m, p) => { const k = contact(p.tilt, p.pressure, a.stroke.pencil); return k.a > m.a ? k : m; }, { a: 0, b: 0 });
-  log.say(`${mode === 'practice' ? 'practice, ' : ''}${Pencil.PENCILS[a.stroke.pencil].name}${pen.flip ? ' (eraser end)' : ''}: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure, tilt ${Math.round(Math.min(...tilts))} to ${Math.round(Math.max(...tilts))}, patch up to ${Math.round(big.a * 2)} x ${Math.round(big.b * 2)} px`);
+  log.say(`${mode === 'practice' ? 'practice, ' : ''}${Pencil.PENCILS[a.stroke.pencil].name}${pen.flip ? ' (eraser end)' : ''}: ${a.raw.length} points, ${Math.round(a.stroke.moved)} px, up to ${Math.round(a.stroke.peak.pr * 100)}% pressure, tilt ${Math.round(Math.min(...tilts))} to ${Math.round(Math.max(...tilts))}, ${a.lent ? 'borrowed from hovering, ' : ''}patch up to ${Math.round(big.a * 2)} x ${Math.round(big.b * 2)} px`);
   const data = join(a.data);
   if (mode === 'practice') return Practice.end(a.raw, data, a.stroke.pencil);
   const s = { id: ++page.seq, data };
