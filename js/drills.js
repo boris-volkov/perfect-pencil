@@ -187,9 +187,10 @@ const DRILLS = {
   curve: {
     name: 'Curves', how: 'Follow the curve in one stroke, the way the arrow points.',
     make(level, box, dir) {
-      const pts = wave(level, (box.w + box.h) * (0.3 + 0.045 * level), dir);
+      const pts = wave(level, (box.w + box.h) * [0, 0.16, 0.21, 0.265, 0.32, 0.375, 0.43, 0.49, 0.56, 0.64, 0.75][level], dir);
       const { path } = place(pts, box), n = 4 + Math.ceil(level / 2);
-      return { path, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
+      // the first ones are short, and room for error goes by size, so allow a little extra there
+      return { path, slack: [0, 2.4, 2, 1.65, 1.4, 1.2, 1.1][level] || 1, hints: Array.from({ length: n + 1 }, (_, i) => path[Math.round(i * 240 / n)]) };
     },
   },
   weight: {
