@@ -14,6 +14,9 @@
  * WIDTH     Only in the weight drill: how thick the mark was across the direction of
  *           travel, against how thick it should have been at that point.
  *
+ * FOLLOW-THROUGH  Swinging on past the end keeps a line lively, so it is not an overshoot. Beyond
+ *           the last point only drifting off the way the target was heading counts, and lightly.
+ *
  * SOFTNESS  Every mistake is weighed by how dark the mark was next to the darkest part
  *           of the same stroke. Faint loops that search for the shape cost little; a
  *           firm line in the wrong place costs in full. Drawing everything faintly
@@ -39,6 +42,8 @@ const HARSH = {
   // In the weight drill the ribbon is the target, so room for error goes by how wide it is there:
   // this share of its width, plus px, plus a little for the length of the stroke, scores 37.
   RIBBON: [0.34, 0.5, 0.002],
+  FOLLOW: 0.35,   // how far past the end you may swing, as a share of the target's length
+  LOOSE: 0.25,    // how much what happens out there counts
   AIM: 6,         // degrees off the vanishing point that score 37 at level 1, 4.4 at level 10
   THROUGH: 12,    // px past the dot that score 37
   WEIGHT: 0.65,   // accuracy's share of the total (geometric mean)
@@ -183,6 +188,7 @@ function grade(raw, target) {
   if (aim) target = aim.target;
   const goal = evenly(target.path, 240);
   const hits = mine.map(q => nearest(q, goal));
+  if (!target.closed && !aim) followThrough(mine, hits, goal, target.length);
   const rms = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
   const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
@@ -309,10 +315,23 @@ function ellipseOf(stroke) {
   return { x: x + o.x, y: y + o.y, a: 2 * Math.sqrt(Math.max(0, mid + off)), b: 2 * Math.sqrt(Math.max(0, mid - off)), rot: Math.atan2(2 * xy, xx - yy) / 2 };
 }
 
+/* Everything after the stroke last passed the end of the target is follow-through: compare it with
+ * the target carried on straight, instead of with its last point. */
+function followThrough(mine, hits, goal, length) {
+  const n = goal.length - 1, back = dist(mine[0], goal[0]) > dist(mine[0], goal[n]), end = goal[back ? 0 : n], near = goal[back ? 5 : n - 5];
+  const d = dist(end, near) || 1, ux = (end.x - near.x) / d, uy = (end.y - near.y) / d, most = HARSH.FOLLOW * length;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const on = (mine[i].x - end.x) * ux + (mine[i].y - end.y) * uy; if (on <= 0 || hits[i].d > 0.8 * length) break;
+    const x = end.x + ux * Math.min(on, most), y = end.y + uy * Math.min(on, most);
+    hits[i] = { ...hits[i], x, y, d: Math.hypot(mine[i].x - x, mine[i].y - y), past: true }; mine[i].w *= HARSH.LOOSE;
+  }
+}
+
 /* How much of the mark lies outside the ribbon. */
 function outside(width, hits, wideAt) {
   let out = 0, all = 0; const n = width.got.length;
   hits.forEach(h => {
+    if (h.past) return;
     const g = width.got[Math.min(n - 1, width.flipped ? n - 1 - h.i : h.i)], w = wideAt(h.i), inside = Math.max(0, Math.min(g / 2, h.d + w / 2) - Math.max(-g / 2, h.d - w / 2));
     all += g; out += g - inside;
   });
@@ -331,7 +350,7 @@ function diagnose(target, mine, error, out) {
     const over = (e.x - b.x) * ux + (e.y - b.y) * uy;
     faults.push([Math.abs(bow), `The line bows by ${px(bow)}.`]);
     faults.push([Math.abs(angle) * Math.PI / 180 * L / 2, `The angle is off by ${Math.abs(angle).toFixed(1)}°.`]);
-    faults.push([Math.abs(over) * 0.6, over > 0 ? `You overshot the end by ${px(over)}.` : `You stopped ${px(over)} short.`]);
+    faults.push([(over > 0 ? Math.max(0, over - HARSH.FOLLOW * L) : -over) * 0.6, over > 0 ? `You overshot the end by ${px(over)}.` : `You stopped ${px(over)} short.`]);
     faults.push([dist(s, a) * 0.6, `You started ${px(dist(s, a))} off the mark.`]);
   } else if (target.closed) {
     const T = ellipseOf(target.path), M = ellipseOf(mine), way = (v, a, b) => `${px(v)} ${v < 0 ? a : b}`;

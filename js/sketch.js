@@ -19,6 +19,7 @@ const CUBES = {
   SLACK: [0, 2, 1.9, 1.8, 2.8, 2.9, 3.1, 4, 3.8, 5, 4.7],
   FIRM: 0.3,      // a line this dark next to your darkest is meant to count; fainter is construction
   FLOW: 0.25,     // flow's share of the total
+  FOLLOW: 0.2,    // how far past a corner a line may run on, as a share of the edge
   UNDONE: 0.8,    // what each edge you leave out leaves of the accuracy
   AGAIN: 0.9,     // what each further stroke on the same edge leaves of its flow
 };
@@ -167,7 +168,11 @@ function grade(strokes, t, level, dark) {
     e.drawn = firm.length * 4 > e.length * 0.25;
     if (!e.drawn) { e.score = 0; continue; }
     let s = 0, n = 0;
-    for (const q of pts) { const h = offLine(q, ...e.P); s += (h.d * q.w) ** 2; n += q.w ** 2; hairs.push({ x: q.x, y: q.y, hx: h.x, hy: h.y, d: h.d, w: q.w }); }
+    const [A, B] = e.P, ux = (B.x - A.x) / e.length, uy = (B.y - A.y) / e.length;
+    for (const q of pts) {
+      let h = offLine(q, A, B); const on = (q.x - A.x) * ux + (q.y - A.y) * uy, past = Math.max(-on, on - e.length);
+      if (past > 0 && past < C.FOLLOW * e.length) { h = { x: A.x + ux * on, y: A.y + uy * on }; h.d = dist(q, h); q.w *= H.LOOSE; } // swinging on past a corner
+      s += (h.d * q.w) ** 2; n += q.w ** 2; hairs.push({ x: q.x, y: q.y, hx: h.x, hy: h.y, d: h.d, w: q.w }); }
     const gaps = Array.from({ length: 31 }, (_, i) => { const u = i / 30, x = e.P[0].x + (e.P[1].x - e.P[0].x) * u, y = e.P[0].y + (e.P[1].y - e.P[0].y) * u; return Math.min(...firm.map(q => Math.hypot(q.x - x, q.y - y))); });
     e.error = Math.max(Math.sqrt(s / n), Math.sqrt(mean(gaps.map(g => g * g))));
     e.score = 100 * Math.exp(-((e.error / tol) ** 1.25));
