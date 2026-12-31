@@ -91,6 +91,12 @@ function fit(ink, goal, from, how) {
 const carried = (ink, m, by) => { const f = ink.map(q => ({ ...by(q, m), o: q })); f.forEach((q, i) => { if (i && ink[i - 1].piece === ink[i].piece) { q.last = f[i - 1]; f[i - 1].next = q; } }); return f; };
 const back = (q, m) => { const D = m.a * m.d - m.b * m.c, x = q.x - m.x, y = q.y - m.y; return { x: (m.d * x - m.b * y) / D, y: (m.a * y - m.c * x) / D }; };
 
+function measure(ink, goal, size) {
+  const g = span(goal), u = span(ink), k = size / Math.max(1, Math.hypot(u.x1 - u.x0, u.y1 - u.y0)), first = { a: k, b: 0, c: 0, d: k, x: (g.x0 + g.x1) / 2 - k * (u.x0 + u.x1) / 2, y: (g.y0 + g.y1) / 2 - k * (u.y0 + u.y1) / 2 };
+  const best = fit(ink, goal, first), s = best.m.a, c = middle(goal);
+  return { best, off: best.off, shift: { x: (c.x - best.m.x) / s - c.x, y: (c.y - best.m.y) / s - c.y }, big: 1 / s }; // shift: how far from its place its middle was drawn; big: how much too big
+}
+
 function grade(strokes, t, dark) {
   const C = COPY, F = Sketch.CUBES.FIRM, none = { reject: 'Copy the shape into the empty frame, then press Done.' }, seen = Sketch.seen(strokes, dark); if (!seen) return none;
   const goal = t.goal.flatMap(l => linked(Grade.evenly(l, Math.max(8, Math.round(Grade.lengthOf(l) / 5))).map(q => ({ x: q.x, y: q.y, w: 1 })))), g = span(goal), size = Math.hypot(g.x1 - g.x0, g.y1 - g.y0), frame = Math.hypot(t.to.w, t.to.h);
@@ -98,9 +104,7 @@ function grade(strokes, t, dark) {
   // light construction is left out altogether: only firm strokes are the copy, and the light parts of them count less
   const ink = seen.flatMap((p, i) => p.tone < F ? [] : p.pts.filter(q => q.own > F && near(q)).map(q => ({ x: q.x, y: q.y, w: q.w, piece: i })));
   if (ink.length * 4 < 0.25 * goal.length * 5) return none;
-  const u = span(ink), k = size / Math.max(1, Math.hypot(u.x1 - u.x0, u.y1 - u.y0)), first = { a: k, b: 0, c: 0, d: k, x: (g.x0 + g.x1) / 2 - k * (u.x0 + u.x1) / 2, y: (g.y0 + g.y1) / 2 - k * (u.y0 + u.y1) / 2 };
-  const best = fit(ink, goal, first), { pairs } = best, s = best.m.a, dx = best.m.x, dy = best.m.y, off = best.off / size;
-  const c = middle(goal), mine = { x: (c.x - dx) / s, y: (c.y - dy) / s }, shift = { x: mine.x - c.x, y: mine.y - c.y }, big = 1 / s; // where its middle was drawn, and how much too big
+  const { best, off: raw, shift, big } = measure(ink, goal, size), off = raw / size;
   const shape = 100 * Math.exp(-((off / C.SHAPE / t.slack) ** 1.25)), place = 100 * Math.exp(-((Math.hypot(Math.hypot(shift.x, shift.y) / frame / C.SHIFT, Math.log(big) / C.SIZE) / t.slack) ** 1.25));
   const score = Math.round(shape ** C.SHARE * place ** (1 - C.SHARE)), a = -C.SHARE * Math.log(Math.max(0.5, shape) / 100), b = -(1 - C.SHARE) * Math.log(Math.max(0.5, place) / 100), all = a + b || 1;
   return { sheet: true, score, accuracy: shape, flow: place, labels: ['Shape', 'Placement'], off, shift, big, cost: { lost: { accuracy: (100 - score) * a / all, flow: (100 - score) * b / all, thickness: 0 } },
@@ -113,13 +117,13 @@ function aboutPlace(m, big, frame) {
   if (Math.abs(m.x) > e) parts.push(`${px(Math.abs(m.x))} too far ${m.x > 0 ? 'right' : 'left'}`); if (Math.abs(m.y) > e) parts.push(`${px(Math.abs(m.y))} too ${m.y > 0 ? 'low' : 'high'}`);
   return parts.length ? `Placed ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]}.` : 'Well placed.';
 }
-function aboutShape(best, ink, size, off, goal) {
+function aboutShape(best, ink, size, off, goal, straight) { // straight: a single line, which has no width and height to compare
   const { a, b } = best.pairs;
   const g = span(goal), cx = (g.x0 + g.x1) / 2, cy = (g.y0 + g.y1) / 2, side = q => { const v = (q.y - cy) / (g.y1 - g.y0), h = (q.x - cx) / (g.x1 - g.x0); return [Math.abs(v) > 0.17 ? (v < 0 ? 'top' : 'bottom') : '', Math.abs(h) > 0.17 ? (h < 0 ? 'left' : 'right') : ''].filter(Boolean).join(' ') || 'middle'; };
   if (off < 0.006) return 'The shape is right.';
   const gap = b.filter(h => h.d > 0.12 * size); if (gap.length > 0.08 * b.length) return `Part of it is missing or far off, at the ${side(middle(gap.map(h => ({ ...h.q, w: 1 }))))}.`;
   // would turning it, or making it wider, explain most of what is left?
-  const turned = fit(ink, goal, best.m, 'turn'), fitted = fit(ink, goal, best.m, 'stretch'), turn = -Math.atan2(turned.m.c, turned.m.a) * 180 / Math.PI, wide = fitted.m.d / fitted.m.a;
+  const turned = fit(ink, goal, best.m, 'turn'), fitted = straight ? { off: 1e9, m: best.m } : fit(ink, goal, best.m, 'stretch'), turn = -Math.atan2(turned.m.c, turned.m.a) * 180 / Math.PI, wide = fitted.m.d / fitted.m.a;
   if (Math.min(turned.off, fitted.off) < 0.6 * best.off) return turned.off < fitted.off ? `Turned about ${Math.round(Math.abs(turn)) || 1}\u00b0 ${turn > 0 ? 'clockwise' : 'counterclockwise'}.` : `Too ${wide > 1 ? 'wide for its height' : 'tall for its width'}, by about ${Math.round((Math.max(wide, 1 / wide) - 1) * 100)}%.`;
   const worst = [...b, ...a.filter(h => h.w * a.length > 0.3)].reduce((m, h) => h.d > m.d ? h : m);
   return `Furthest off at the ${side(worst.q)}, by ${px(worst.d)}.`;
@@ -135,5 +139,5 @@ function draw(g, t, r, color, red) {
   g.restore();
 }
 
-root.Copy = { COPY, make, grade, draw };
+root.Copy = { COPY, make, grade, draw, linked, nearest, span, measure, aboutShape, px };
 })(typeof window === 'undefined' ? globalThis : window);

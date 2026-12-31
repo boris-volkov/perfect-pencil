@@ -31,6 +31,8 @@ SORTS.tone = { rows: ['Tones', 'Dark side'], groups: [[0, 1, 2], [3, 4, 5, 6]], 
   names: ['light tones', 'dark tones', 'the full range', 'dark on the right', 'dark at the top', 'dark on the left', 'dark at the bottom'] };
 SORTS.copy = { rows: ['Shape', 'Frame'], groups: [[0, 1, 2], [3, 4, 5]], tries: 2, each: 'kind of shape and frame',
   names: ['straight sides', 'curved', 'divided shape', 'tall frame', 'square frame', 'wide frame'] };
+SORTS.mirror = { rows: ['Shapes', 'Axis'], groups: [[0, 1, 2], [3, 4, 5]], tries: 2, each: 'kind of picture and every lean',
+  names: ['half an outline', 'separate shapes', 'outline with shapes', 'upright', 'leaning left', 'leaning right'] };
 SORTS.vanish = { rows: ['The dot', 'Toward'], groups: [[0, 1], [2, 3, 4, 5]], tries: 2, each: 'kind',
   names: ['dot between the lines', 'dot outside the lines', 'toward the right', 'toward the top', 'toward the left', 'toward the bottom'] };
 SORTS.box = { rows: ['Seen from', 'Wider side'], groups: [[0, 1], [2, 3, 4]], tries: 2, each: 'view',
@@ -235,6 +237,13 @@ const DRILLS = {
       const t = Copy.make(level, want, box), f = t.to, corners = [{ x: f.x, y: f.y }, { x: f.x + f.w, y: f.y }, { x: f.x + f.w, y: f.y + f.h }, { x: f.x, y: f.y + f.h }];
       const how = 'Copy the shape into the empty frame, ' + (t.scale === 1 ? 'the same size and in the same place.' : `which is ${t.scale < 1 ? 'smaller' : 'larger'}: scale the shape and the space around it to match.`);
       return { copy: t, sheet: true, hidden: true, corners, path: corners, bins: want.slice(), how: how + ' Light construction lines are fine.', hints: [] };
+    },
+  },
+  mirror: { // see mirror.js
+    name: 'Mirror', how: '',
+    make(level, box, want) {
+      const t = Mirror.make(level, want, box);
+      return { mirror: t, sheet: true, hidden: true, corners: t.corners, path: t.corners, bins: want.slice(), how: `Draw the mirror image on the ${t.side < 0 ? 'right' : 'left'} of the dashed line. Light construction lines are fine.`, hints: [] };
     },
   },
   tone: { // shading, see gradient.js

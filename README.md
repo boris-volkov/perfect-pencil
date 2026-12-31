@@ -48,6 +48,10 @@ Each stroke is matched to the edge it fits, and each edge is graded like a line.
 
 A shape in a frame on one side and an empty frame on the other: copy the shape, and the way it sits in the frame, with as many strokes as you like, then press Done. **Shape** is judged after your drawing has been moved and scaled to fit best, so it is about angles and proportions alone. **Placement** is how far it had to be moved and scaled. Light construction lines are left out of it. From level 4 the empty frame may be smaller or larger. See `COPY` at the top of `js/copy.js`.
 
+### Mirror
+
+Shapes on one side of a line of symmetry, to be drawn again on the other: half an outline, separate shapes such as a circle, a line and a curve, or both together. The line stands upright or leans, further at higher levels. Each shape is judged by itself. **Shape** is about its angles and proportions, **Placement** about its distance from the line, its height along it and its size. See `MIRROR` at the top of `js/mirror.js`.
+
 ### Gradients
 
 A rectangle with a tone at each end, laid down in real lead; shade a smooth change between them, in as many layers as you like, then press Done. **Smooth** follows the average tone from end to end: it should change by the same amount all the way, without bands or jumps, and meet both ends. **Even** looks across, where it should not change at all. Tone is averaged over small squares, so paper grain does not count. The panel shows the goal and yours as strips, and as lines below them, averaged across the gradient. There and on the drawing, red is too dark and blue too light. See `TONES` at the top of `js/gradient.js`.
