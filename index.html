@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&family=Covered+By+Your+Grace&display=swap">
-<link rel="stylesheet" href="style.css?v=12311426">
+<link rel="stylesheet" href="style.css?v=01010145">
 </head>
 <body data-mode="draw">
 <canvas id="paper"></canvas>
@@ -20,6 +20,7 @@
     <button id="mode-practice" aria-pressed="false">Practice</button>
     <button id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
   </nav>
+  <div id="lead" class="draw-only" role="group" aria-label="Pencils and eraser"></div>
   <div class="draw-only">
     <button id="undo">Undo</button>
     <button id="redo">Redo</button>
@@ -51,7 +52,6 @@
   <canvas></canvas>
   <figcaption><b id="tilt">35°</b><span id="press"></span><span id="mark"></span></figcaption>
 </figure>
-<div id="lead" class="draw-only" role="group" aria-label="Pencils and eraser"></div>
 <aside id="panel" class="practice-only">
   <div class="level">
     <strong id="level"></strong><span id="pips" title="Directions cleared at this level"></span>
@@ -88,6 +88,8 @@
 </div>
 
 <section id="settings" hidden aria-label="Settings">
+  <label><input type="checkbox" id="set-tip"> Tilt display</label>
+  <p>The pencil from the side, with its angle, its pressure and the size of the mark it makes.</p>
   <label><input type="checkbox" id="set-shadow"> Pencil shadow</label>
   <p>The patch of lead that will touch the paper, at the tilt you are holding and the pressure of your last stroke.</p>
   <label><input type="checkbox" id="set-crosshair"> Crosshair</label>
@@ -97,7 +99,7 @@
   <button id="open-records">Records</button>
   <label><input type="checkbox" id="set-dev"> Developer tools</label>
   <p>Adds a level picker and reset buttons to the practice panel.</p>
-  <p id="version">Version: Dec 31, 2:26 pm</p>
+  <p id="version">Version: Jan 1, 1:45 am</p>
 </section>
 
 <section id="records" hidden aria-label="Practice records">
@@ -115,16 +117,16 @@
 <p id="flash" aria-hidden="true"></p>
 <p id="toast" role="status"></p>
 
-<script src="js/pencil.js?v=12311426"></script>
-<script src="js/grade.js?v=12311426"></script>
-<script src="js/sketch.js?v=12311426"></script>
-<script src="js/letterfonts.js?v=12311426"></script>
-<script src="js/letters.js?v=12311426"></script>
-<script src="js/gradient.js?v=12311426"></script>
-<script src="js/copy.js?v=12311426"></script>
-<script src="js/mirror.js?v=12311426"></script>
-<script src="js/drills.js?v=12311426"></script>
-<script src="js/records.js?v=12311426"></script>
-<script src="js/app.js?v=12311426"></script>
+<script src="js/pencil.js?v=01010145"></script>
+<script src="js/grade.js?v=01010145"></script>
+<script src="js/sketch.js?v=01010145"></script>
+<script src="js/letterfonts.js?v=01010145"></script>
+<script src="js/letters.js?v=01010145"></script>
+<script src="js/gradient.js?v=01010145"></script>
+<script src="js/copy.js?v=01010145"></script>
+<script src="js/mirror.js?v=01010145"></script>
+<script src="js/drills.js?v=01010145"></script>
+<script src="js/records.js?v=01010145"></script>
+<script src="js/app.js?v=01010145"></script>
 </body>
 </html>

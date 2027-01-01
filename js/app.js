@@ -62,7 +62,7 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
 /* ---- settings ---------------------------------------------------------------------- */
-const prefs = { shadow: true, crosshair: true, records: true, dev: false };
+const prefs = { tip: false, shadow: true, crosshair: true, records: true, dev: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
 function settings(open) {
   if ($('settings').hidden === !open) return;
@@ -70,7 +70,7 @@ function settings(open) {
   if (open) Records.count().then(n => { $('open-records').textContent = n ? `Records (${n})` : 'Records'; }, () => {});
 }
 $('open-settings').onclick = () => settings($('settings').hidden);
-const wear = () => { document.body.classList.toggle('no-crosshair', !prefs.crosshair); document.body.classList.toggle('dev', prefs.dev); };
+const wear = () => { document.body.classList.toggle('no-crosshair', !prefs.crosshair); document.body.classList.toggle('no-tip', !prefs.tip); document.body.classList.toggle('dev', prefs.dev); };
 for (const key in prefs) {
   const box = $('set-' + key); if (!box) continue;
   box.checked = prefs[key];
@@ -860,6 +860,7 @@ addEventListener('resize', () => {
 const CALM = { TILT: 1.5 * Math.PI / 180, PRESSURE: 0.04, EASE: 140 }; // smallest change that counts, and ms to follow it
 const gauge = { tilt: pen.tilt, pressure: pen.pressure, toTilt: pen.tilt, toPressure: pen.pressure, t: 0 };
 function calm(now) {
+  if (!prefs.tip) { pen.stale = true; return; } // drawn afresh once it is shown again
   const g = gauge, dt = Math.min(100, now - g.t || 16); g.t = now;
   if (Math.abs(pen.tilt - g.toTilt) > CALM.TILT) { g.toTilt = pen.tilt; pen.stale = true; }
   if (Math.abs(pen.pressure - g.toPressure) > CALM.PRESSURE || (!pen.pressure !== !g.toPressure)) { g.toPressure = pen.pressure; pen.stale = true; }

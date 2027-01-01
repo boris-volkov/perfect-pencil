@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: open `index.h
 
 ## Draw
 
-The lead is a solid of revolution with a sharp tip and flaring sides, defined by how fast the touching point travels up the side as you lean. The paper is slightly soft, which is why a pencil this slim can leave such a wide mark. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. The profile window draws the same curve, with the contact patch in red and its footprint below.
+The lead is a solid of revolution with a sharp tip and flaring sides, defined by how fast the touching point travels up the side as you lean. The paper is slightly soft, which is why a pencil this slim can leave such a wide mark. Tilt decides which part of that curve touches the paper, pressure decides how far it sinks in, and the overlap is the mark. Settings > Tilt display shows a window that draws the same curve, with the contact patch in red and its footprint below.
 
 Black, white, red, yellow and blue pencils on toned paper (keys 1 to 5; X swaps black and white). Layers mix like pigment, with the newest showing most: yellow over blue turns green.
 
