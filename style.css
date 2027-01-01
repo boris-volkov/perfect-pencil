@@ -1,5 +1,5 @@
 /* Toned paper, graphite, slate blue for guides, red pencil for corrections. */
-:root { color-scheme: light; --paper: #bab2a5; --lead: #1c1d20; --soft: #595b60; --slate: #4b5563; --cream: #f4eee2; --red: #b8141e; }
+:root { color-scheme: light; --paper: #bab2a5; --lead: #1c1d20; --soft: #595b60; --slate: #4b5563; --cream: #f4eee2; --red: #b8141e; --close: #e0a100; --good: #008a2e; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { background: var(--paper); color: var(--lead); font: 500 16px/1.4 Barlow, system-ui, sans-serif;
@@ -45,12 +45,12 @@ input { accent-color: var(--red); width: 18px; height: 18px; }
 #pips { font-size: 14px; color: var(--soft); }
 .ways { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; margin-top: 10px; font-size: 14px; }
 #rose { display: block; width: 84px; height: 84px; }
-#rose path { fill: #b9b1a4; } #rose .on { fill: var(--red); } #rose .ring { fill: none; stroke: #b9b1a4; stroke-dasharray: 3 3; }
+#rose .ray { fill: none; stroke: #b9b1a4; stroke-width: 5; } #rose .ring { fill: none; stroke: #b9b1a4; stroke-dasharray: 3 3; }
 .table { grid-template-columns: 1fr; gap: 4px; } .table div { display: none; }
 .table #rose { width: 100%; height: auto; } #rose text { font-size: 14px; fill: var(--lead); }
 #rose .now { fill: #e6e0d5; } #rose .shape { fill: none; stroke: var(--lead); stroke-width: 1.5; }
 #rose .axis, #rose .tick { fill: none; stroke: var(--lead); stroke-width: 1.5; } #rose .axis { stroke-width: 2.5; }
-#rose .track, #rose .bar { fill: none; stroke: #d8d1c4; stroke-width: 4; } #rose .bar { stroke: #8f887c; } #rose .bar.clear { stroke: var(--red); }
+#rose .track, #rose .bar { fill: none; stroke: #d8d1c4; stroke-width: 4; } #rose .bar { stroke: #8f887c; } #rose .bad { stroke: var(--red); } #rose .close { stroke: var(--close); } #rose .good { stroke: var(--good); }
 #ready { padding: 8px 0 2px; }
 #best { color: var(--soft); font-size: 14px; margin-top: 4px; }
 .mark { padding: 6px 0 4px; }
@@ -93,7 +93,7 @@ dd i { display: block; height: 100%; background: var(--lead); border-radius: 2px
 #records table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #records th, #records td { padding: 5px 10px; text-align: right; border-bottom: 1px solid #ddd6ca; font-weight: 500; } #records th:first-child { text-align: left; padding-left: 0; }
 #records thead th { position: sticky; top: 0; background: #fff; color: var(--soft); font-size: 14px; border-bottom: 1px solid var(--lead); } #records .none { color: var(--soft); }
-#records .spread { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1px; height: 33px; } #records .spread i { width: 7px; background: #b9b1a4; } #records .spread .good { background: var(--red); }
+#records .spread { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1px; height: 33px; } #records .spread i { width: 7px; background: #b9b1a4; } #records .spread .good { background: var(--good); }
 #records .row button { border: 2px solid var(--lead); margin-right: 8px; } #records .sure { background: var(--red); border-color: var(--red); color: #fff; }
 
 #log { position: fixed; right: 16px; bottom: 16px; width: min(560px, calc(100vw - 32px)); background: #fff; border: 2px solid var(--lead); border-radius: 6px; padding: 12px; z-index: 2; }

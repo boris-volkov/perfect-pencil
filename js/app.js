@@ -501,7 +501,7 @@ const Practice = (() => {
 
   const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
   /* Ellipses: a row each for size, shape and short axis. A bar is your average, the tick a pass,
-   * red is clear at this level, and the framed ones are what this target is. */
+   * and the framed ones are what this target is. */
   function table(s) {
     const { rows, groups, names } = sorts(), circle = save.kind === 'circle', icon = i => circle ? [[3.5, 3.5], [6, 6], [9, 9]][i] || [8, 8] : i < 3 ? [[4, 3], [7, 5], [10.5, 7.5]][i] : i < 6 ? [[11, 2.6], [11, 5.5], [9.5, 8.7]][i - 3] : [9, 4.6];
     const small = i => { // a little cube, seen the way that group is
@@ -523,26 +523,30 @@ const Practice = (() => {
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
         + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'tone' ? fade(i) : save.kind === 'copy' ? figure(i) : save.kind === 'mirror' ? half(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
-        + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(30 * reach(v)).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M${(30 * reach(PASS) - 15).toFixed(1)} 11.5v6" class="tick"/></g>`;
+        + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(30 * reach(v)).toFixed(1)}" class="bar ${grade(d)}" opacity="${solid(d)}"/><path d="M${(30 * reach(PASS) - 15).toFixed(1)} 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
     $('rose').innerHTML = rows.map((t, r) => `<text x="0" y="${17 + r * 34}">${t}</text>`).join('') + groups.map((g, r) => g.map((i, c) => cell(i, r, c)).join('')).join('');
     $('strong').textContent = $('weak').textContent = '';
   }
-  /* How far a petal or a bar reaches, 0 to 1. Averages live between 60 and 100, so that stretch gets
+  /* Red, yellow when close, green from a pass up. Gray until there is a score at this level, and pale
+   * until there are enough of them to clear it. */
+  const CLOSE = 80, grade = d => !d.last.length ? '' : mean(d) >= PASS ? 'good' : mean(d) >= CLOSE ? 'close' : 'bad';
+  const solid = d => d.last.length ? (0.45 + 0.55 * Math.min(1, amount(d) / needs(save.kind))).toFixed(2) : 1;
+  /* How far a line or a bar reaches, 0 to 1. Averages live between 60 and 100, so that stretch gets
    * most of the room, and all below it the short rest. */
   const reach = v => v < 60 ? 0.15 * v / 60 : 0.15 + 0.85 * (v - 60) / 40;
-  function rose(s) { // one petal per direction: length is your average, red is clear at this level, the ring is a pass
+  function rose(s) { // one line per direction: its length is your average, the ring is a pass
     $('rose').setAttribute('viewBox', '-52 -52 104 104'); $('rose').setAttribute('aria-label', 'Skill in each direction');
     const R = v => 4 + 38 * reach(v), P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
-    const petal = (d, a, i) => { const v = standing(d), r = R(v ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="${d.clear ? 'on' : ''}" opacity="${d.last.length ? (0.4 + 0.6 * Math.min(1, amount(d))).toFixed(2) : 1}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}</title></path>`; };
-    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i], i * Math.PI / 4, i)).join('');
+    const line = (d, a, i) => { const v = standing(d); return `<path d="M${P(3, a)}L${P(R(v ?? 0), a)}" class="ray ${grade(d)}" opacity="${solid(d)}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}</title></path>`; };
+    const spokes = Array.from({ length: 8 }, (_, i) => line(s.dirs[i], i * Math.PI / 4, i)).join('');
     const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [[target.dir, 0.4]];
     const now = ways.map(([i, m]) => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="${1.4 + 4 * m}"/>`).join(''); // bigger where more of the curve goes that way
     $('rose').innerHTML = `<circle r="${R(PASS)}" class="ring"/>${spokes}${now}`;
     const known = s.dirs.map((d, i) => [standing(d), ARROWS[i]]).filter(d => d[0] !== null).sort((a, b) => b[0] - a[0]);
     $('strong').textContent = known.length > 1 ? `Best ${known[0][1]} ${Math.round(known[0][0])}` : '';
-    $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'Petals grow as you practice each direction.';
+    $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'The lines grow as you practice each direction.';
   }
 
   const FLASH = 550, AHEAD = 30, ASIDE = 36; // ms the score stays before it fades, px past the end of the stroke, px away from the leaning pencil
