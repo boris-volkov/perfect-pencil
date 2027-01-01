@@ -422,18 +422,18 @@ const Practice = (() => {
     s.dirs = Array.from({ length: Drills.ways(kind) }, (_, i) => ({ skill: null, last: [], clear: false, ...(s.dirs || [])[i] }));
   }
   /* A curve passes through several directions and gives each a piece of a score, [score, share of
-   * the curve]. Pieces are kept until they add up to one whole curve, and only then can the
-   * direction be clear. A straight stroke is a whole one by itself. An ellipse counts for its
-   * size, its shape and its short axis at once, and each of those needs more than one try. */
+   * the curve]. Pieces are kept until they add up to two whole curves, and only then can the
+   * direction be clear. A straight direction takes three strokes, so that one good one
+   * is not enough. An ellipse counts for its size, its shape and its short axis at once. */
   const splits = kind => kind === 'curve' || kind === 'weightcurve';
   for (const kind in Drills.DRILLS) if (splits(kind)) for (const d of save[kind].dirs) d.last = d.last.map(v => typeof v === 'number' ? [v, 0.34] : v);
   const size = q => typeof q === 'number' ? 1 : q[1], amount = d => d.last.reduce((a, q) => a + size(q), 0);
   const mean = d => d.last.reduce((a, q) => a + (typeof q === 'number' ? q : q[0]) * size(q), 0) / amount(d);
-  const holds = (d, need) => amount(d) > need - 0.001 && mean(d) >= PASS, needs = kind => Drills.SORTS[kind] ? Drills.SORTS[kind].tries : 1;
+  const holds = (d, need) => amount(d) > need - 0.001 && mean(d) >= PASS, needs = kind => Drills.SORTS[kind] ? Drills.SORTS[kind].tries : splits(kind) ? 2 : 3; // in tries, or in whole curves
   function credit(d, score, share) {
     d.skill = d.skill === null ? score : d.skill + (score - d.skill) * (share ? 1 - 0.75 ** (3 * share) : 0.25);
     if (!share) d.last = [...d.last, score].slice(-3);
-    else { d.last.push([Math.round(score * 10) / 10, Math.round(share * 1000) / 1000]); while (amount(d) - size(d.last[0]) > 0.999) d.last.shift(); }
+    else { d.last.push([Math.round(score * 10) / 10, Math.round(share * 1000) / 1000]); while (amount(d) - size(d.last[0]) > needs(save.kind) - 0.001) d.last.shift(); }
     d.clear = holds(d, needs(save.kind));
   }
   const standing = d => d.last.length ? mean(d) : d.skill;
@@ -480,7 +480,7 @@ const Practice = (() => {
     $('pips').textContent = `${cleared} of ${s.dirs.length}`;
     $('ready').hidden = !!result; $('result').hidden = !result;
     $('how').textContent = target.how || Drills.DRILLS[save.kind].how; tools();
-    $('best').textContent = `Average ${PASS} in every ${sorts() ? sorts().each : 'direction'}${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
+    $('best').textContent = `Average ${PASS} in every ${sorts() ? sorts().each : 'direction'}${splits(save.kind) ? ', over two curve lengths of each,' : `, over ${needs(save.kind)} tries each,`} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
     document.querySelector('.ways').classList.toggle('table', !!sorts());
     sorts() ? table(s) : rose(s);
     if (!result) return;
@@ -539,7 +539,7 @@ const Practice = (() => {
   function rose(s) { // one line per direction: its length is your average, the ring is a pass
     $('rose').setAttribute('viewBox', '-52 -52 104 104'); $('rose').setAttribute('aria-label', 'Skill in each direction');
     const R = v => 4 + 38 * reach(v), P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
-    const line = (d, a, i) => { const v = standing(d); return `<path d="M${P(3, a)}L${P(R(v ?? 0), a)}" class="ray ${grade(d)}" opacity="${solid(d)}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}</title></path>`; };
+    const line = (d, a, i) => { const v = standing(d); return `<path d="M${P(3, a)}L${P(R(v ?? 0), a)}" class="ray ${grade(d)}" opacity="${solid(d)}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}${splits(save.kind) ? '' : `, ${d.last.length} of ${needs(save.kind)} tries`}</title></path>`; };
     const spokes = Array.from({ length: 8 }, (_, i) => line(s.dirs[i], i * Math.PI / 4, i)).join('');
     const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [[target.dir, 0.4]];
     const now = ways.map(([i, m]) => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="${1.4 + 4 * m}"/>`).join(''); // bigger where more of the curve goes that way

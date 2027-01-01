@@ -27,7 +27,7 @@ const SORTS = {
     names: ['small', 'medium size', 'large', 'clockwise', 'counterclockwise'] },
 };
 SORTS.cube = SORTS.ellipse;
-SORTS.tone = { rows: ['Tones', 'Dark side'], groups: [[0, 1, 2], [3, 4, 5, 6]], tries: 1, each: 'kind',
+SORTS.tone = { rows: ['Tones', 'Dark side'], groups: [[0, 1, 2], [3, 4, 5, 6]], tries: 2, each: 'kind',
   names: ['light tones', 'dark tones', 'the full range', 'dark on the right', 'dark at the top', 'dark on the left', 'dark at the bottom'] };
 SORTS.copy = { rows: ['Shape', 'Frame'], groups: [[0, 1, 2], [3, 4, 5]], tries: 2, each: 'kind of shape and frame',
   names: ['straight sides', 'curved', 'divided shape', 'tall frame', 'square frame', 'wide frame'] };
