@@ -523,17 +523,20 @@ const Practice = (() => {
       const name = names[i], now = (result && result.now || target.bins).includes(i), way = circle && i > 2;
       return `<g transform="translate(${x} ${y})"><title>${name}: ${v ? Math.round(v) : 'not tried'}</title>${now ? '<rect x="-18" y="-12.5" width="36" height="32" rx="4" class="now"/>' : ''}`
         + (save.kind === 'box' ? small(i) : save.kind === 'vanish' ? meet(i) : save.kind === 'tone' ? fade(i) : save.kind === 'copy' ? figure(i) : save.kind === 'mirror' ? half(i) : save.kind === 'letter' ? `<text x="0" y="7" text-anchor="middle" style="font: ${25 * Letters.HANDS[target.letters.hand].scale}px '${Letters.HANDS[target.letters.hand].family}'">${'nos'[i]}</text>` : `<g transform="rotate(${turn})">${way ? `<path transform="scale(${i === 3 ? -1 : 1} 1)" d="M-5.7 -5.7A8 8 0 1 1 -8 0M-10.5 -5.5l4.8 -.2l.4 -4.8" class="shape"/>` : `<ellipse rx="${a}" ry="${b}" class="shape"/>`}${i < 6 || circle ? '' : `<path d="M0 ${-b}V${b}" class="axis"/>`}</g>`)
-        + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(0.3 * v).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M12 11.5v6" class="tick"/></g>`;
+        + `<path d="M-15 14.5h30" class="track"/><path d="M-15 14.5h${(30 * reach(v)).toFixed(1)}" class="bar${d.clear ? ' clear' : ''}" opacity="${d.last.length ? 0.4 + 0.3 * Math.min(2, amount(d)) : 1}"/><path d="M${(30 * reach(PASS) - 15).toFixed(1)} 11.5v6" class="tick"/></g>`;
     };
     $('rose').setAttribute('viewBox', `0 0 222 ${rows.length * 34}`); $('rose').setAttribute('aria-label', `Skill by ${rows.join(', ').toLowerCase()}`);
     $('rose').innerHTML = rows.map((t, r) => `<text x="0" y="${17 + r * 34}">${t}</text>`).join('') + groups.map((g, r) => g.map((i, c) => cell(i, r, c)).join('')).join('');
     $('strong').textContent = $('weak').textContent = '';
   }
+  /* How far a petal or a bar reaches, 0 to 1. Averages live between 60 and 100, so that stretch gets
+   * most of the room, and all below it the short rest. */
+  const reach = v => v < 60 ? 0.15 * v / 60 : 0.15 + 0.85 * (v - 60) / 40;
   function rose(s) { // one petal per direction: length is your average, red is clear at this level, the ring is a pass
     $('rose').setAttribute('viewBox', '-52 -52 104 104'); $('rose').setAttribute('aria-label', 'Skill in each direction');
-    const R = v => 6 + 36 * v / 100, P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
-    const petal = (d, a) => { const r = R(standing(d) ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="${d.clear ? 'on' : ''}" opacity="${d.last.length ? (0.4 + 0.6 * Math.min(1, amount(d))).toFixed(2) : 1}"/>`; };
-    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i], i * Math.PI / 4)).join('');
+    const R = v => 4 + 38 * reach(v), P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
+    const petal = (d, a, i) => { const v = standing(d), r = R(v ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="${d.clear ? 'on' : ''}" opacity="${d.last.length ? (0.4 + 0.6 * Math.min(1, amount(d))).toFixed(2) : 1}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}</title></path>`; };
+    const spokes = Array.from({ length: 8 }, (_, i) => petal(s.dirs[i], i * Math.PI / 4, i)).join('');
     const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [[target.dir, 0.4]];
     const now = ways.map(([i, m]) => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="${1.4 + 4 * m}"/>`).join(''); // bigger where more of the curve goes that way
     $('rose').innerHTML = `<circle r="${R(PASS)}" class="ring"/>${spokes}${now}`;
