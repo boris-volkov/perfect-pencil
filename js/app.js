@@ -410,7 +410,7 @@ const Practice = (() => {
   const KEY = 'perfect-pencil-practice', PASS = 90;
   /* dirs, one per direction: last holds the most recent scores at this level, and the direction
    * is clear while they average a pass, so it can be lost again. skill is a slower running
-   * average over all time, shown until there are scores at this level. */
+   * average over all time, never shown: on a new level it says which directions to offer first. */
   const fresh = () => ({ level: 1, best: 0, scores: [], dirs: [] });
   let save = { kind: 'line', hints: false, line: fresh(), ellipse: fresh(), circle: fresh(), curve: fresh(), cube: fresh(), vanish: fresh(), box: fresh(), letter: fresh(), tone: fresh(), copy: fresh(), mirror: fresh(), weight: fresh(), weightcurve: fresh() };
   try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
@@ -436,7 +436,7 @@ const Practice = (() => {
     else { d.last.push([Math.round(score * 10) / 10, Math.round(share * 1000) / 1000]); while (amount(d) - size(d.last[0]) > needs(save.kind) - 0.001) d.last.shift(); }
     d.clear = holds(d, needs(save.kind));
   }
-  const standing = d => d.last.length ? mean(d) : d.skill;
+  const standing = d => d.last.length ? mean(d) : null; // at this level only
   for (const kind in Drills.DRILLS) for (const d of save[kind].dirs) d.clear = holds(d, needs(kind));
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
   let target, result = null, since = 0, probe = null;
@@ -455,7 +455,7 @@ const Practice = (() => {
     let from = open.length && !(held.length && Math.random() < 0.15) ? open : held; // now and then, check one you hold
     if (from.length > 1) from = from.filter(i => i !== before);
     else if (from === held && from[0] === before && open.length) from = open;
-    const odds = from.map(i => Math.max(5, 110 - (standing(dirs[i]) ?? 60)));
+    const odds = from.map(i => Math.max(5, 110 - (standing(dirs[i]) ?? dirs[i].skill ?? 60)));
     let r = Math.random() * odds.reduce((a, b) => a + b, 0);
     return from[odds.findIndex(o => (r -= o) <= 0)] ?? from[0];
   }
@@ -641,7 +641,7 @@ const Practice = (() => {
     else if (sorts() && won && left) extra = `Cleared: ${names((d, i) => !was[i] && d.clear)}. ${left} to go`;
     else if (lost.length) extra = lost.length > 1 ? `${lost.length} directions lost` : `Direction lost, average ${Math.round(mean(lost[0]))}`;
     else if (won && left) extra = `${won > 1 ? won + ' directions' : 'Direction'} cleared, ${left} to go`;
-    else if (!left && s.level < 10) { s.level++; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
+    else if (!left && s.level < 10) { s.level++; s.best = 0; extra = `Level ${s.level}. Press Next to start it.`; for (const q of s.dirs) { q.clear = false; q.last = []; } }
     keep(); return extra;
   }
 
