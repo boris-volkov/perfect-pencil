@@ -483,7 +483,6 @@ const Practice = (() => {
     $('best').textContent = `Average ${PASS} in every ${sorts() ? sorts().each : 'direction'}${splits(save.kind) ? ', over a whole curve\u2019s length of each,' : ''} to move up.` + (s.best ? ` Best so far ${s.best}.` : '');
     document.querySelector('.ways').classList.toggle('table', !!sorts());
     sorts() ? table(s) : rose(s);
-    $('history').innerHTML = s.scores.slice(-20).map(v => `<i class="${v >= PASS ? 'good' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('');
     if (!result) return;
     $('score').textContent = `${result.score}%`;
     $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop');
