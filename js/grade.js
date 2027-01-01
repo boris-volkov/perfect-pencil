@@ -30,6 +30,7 @@ const HARSH = {
   TOL: 0.014,     // error, as a fraction of target size (of 0.9 laps for an ellipse), that scores 37
   TOL_MIN: 3.5,    // ...but never less than this many pixels
   DIP: 0.2,       // speed loss that is forgiven
+  ENDS: 0.2,      // how much more is forgiven at the sharp ends of an ellipse, where the hand may ease off
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
@@ -155,8 +156,14 @@ function hesitations(m, goal, closed) {
     }
   });
   if (cur) cur.to = loss.length - 1;
-  for (const d of found) d.w = m.pos[d.at].w;
-  return { found, level: lv };
+  // Around a sharp end a hand may slow a lot one time and sail through the next. Both are fine, so more
+  // is forgiven there, by where the slowdown is deepest, but none of it is expected. A stop costs the same anywhere.
+  const most = Math.max(...ease), least = Math.min(...ease), narrow = closed ? Math.min(1, (1 - least / most) / 0.2) : 0; // 0 for a circle, which has no ends
+  for (const d of found) {
+    const free = HARSH.DIP + HARSH.ENDS * narrow * (most - ease[nearest(m.pos[d.at], goal).i]) / (most - least || 1);
+    d.w = m.pos[d.at].w; d.real = d.loss; d.loss = d.loss <= free ? 0 : 1 - (1 - d.loss) * (1 - HARSH.DIP) / (1 - free);
+  }
+  return { found: found.filter(d => d.loss), level: lv };
 }
 
 /* ---- marks ------------------------------------------------------------------- */
@@ -458,8 +465,8 @@ function flowNote(all, m, wobble, steady) {
   const dips = all.filter(d => d.w > 0.3); // soft ones are hardly worth mentioning
   if (!dips.length) return steady < 75 ? `Unbroken, but it shakes by ${wobble.toFixed(1)} px.` : 'One continuous movement.';
   const worst = dips.reduce((a, b) => b.loss * b.w > a.loss * a.w ? b : a);
-  const where = Math.round(worst.at / m.speed.length * 100), lost = Math.round(worst.loss * 100);
-  if (worst.loss > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '');
+  const where = Math.round(worst.at / m.speed.length * 100), lost = Math.round(worst.real * 100);
+  if (worst.real > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '');
   return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
 }
 
