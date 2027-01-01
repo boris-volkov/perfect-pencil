@@ -171,6 +171,10 @@ function grade(raw, target) {
   const inks = raw.map(q => (q.ink || 0) + 1e-4), darkest = [...inks].sort((a, b) => a - b)[Math.floor(inks.length * 0.95)];
   raw = raw.map((q, i) => ({ ...q, w: Math.min(1, inks[i] / darkest) ** HARSH.SOFT }));
   if (raw.length < 8 || total < target.length * 0.35) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
+  if (!target.closed && !target.aim) { // there is an arrow, and it counts: no swapping a weak direction for the easy one
+    const from = target.path[0], to = target.path[target.path.length - 1], a = raw[0], b = raw[raw.length - 1];
+    if (dist(a, to) + dist(b, from) < dist(a, from) + dist(b, to)) return { reject: 'Start at the circle and follow the arrow.' };
+  }
   const m = motion(raw);
   if (!m) return { reject: 'Too short to grade. Draw the whole thing in one stroke.' };
 
@@ -179,6 +183,7 @@ function grade(raw, target) {
     const { turns, swept } = lapsOf(evenly(raw, 240));
     if (turns < 0.9) return { reject: 'Go all the way around the dot.' };
     spin = Math.sign(swept[239]);
+    if (target.bins && target.bins[1] !== (spin > 0 ? 3 : 4)) return { reject: 'Go round the way the arrow points.' };
   }
 
   // 240 samples a lap, so loops are measured as finely as a single pass

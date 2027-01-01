@@ -621,11 +621,11 @@ const Practice = (() => {
     if (r.reject) { engine.load([]); file(r, level, [from]); return toast(r.reject); }
     engine.push({ data });
     if (raw[0].lx) Drills.lean = Math.atan2(raw[raw.length >> 1].ly, raw[raw.length >> 1].lx);
-    // strokes count for the direction they were really drawn in, ellipses for what they are
-    const a = raw[0], b = raw[raw.length - 1], extra = tally(r, s => {
+    // strokes count for the direction of the arrow, which the grader insists on, ellipses for what they are
+    const extra = tally(r, s => {
       if (r.parts) for (const p of r.parts) credit(s.dirs[p.dir], p.score, p.share);
-      else if (target.bins) for (const i of r.now = target.circle ? [target.bins[0], r.spin > 0 ? 3 : 4] : target.bins) credit(s.dirs[i], r.score);
-      else credit(s.dirs[Drills.sector(Math.atan2(b.y - a.y, b.x - a.x), 8)], r.score);
+      else if (target.bins) for (const i of r.now = target.bins) credit(s.dirs[i], r.score);
+      else credit(s.dirs[target.dir], r.score);
     });
     file(r, level, [from], before);
     show(extra); flash(raw, r.score); overlay(); // the note keeps clear of the score
