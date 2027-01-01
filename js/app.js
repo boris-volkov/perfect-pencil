@@ -533,20 +533,20 @@ const Practice = (() => {
    * until there are enough of them to clear it. */
   const CLOSE = 80, grade = d => !d.last.length ? '' : mean(d) >= PASS ? 'good' : mean(d) >= CLOSE ? 'close' : 'bad';
   const solid = d => d.last.length ? (0.45 + 0.55 * Math.min(1, amount(d) / needs(save.kind))).toFixed(2) : 1;
-  /* How far a line or a bar reaches, 0 to 1. Averages live between 60 and 100, so that stretch gets
+  /* How far a slice or a bar reaches, 0 to 1. Averages live between 60 and 100, so that stretch gets
    * most of the room, and all below it the short rest. */
   const reach = v => v < 60 ? 0.15 * v / 60 : 0.15 + 0.85 * (v - 60) / 40;
-  function rose(s) { // one line per direction: its length is your average, the ring is a pass
+  function rose(s) { // one slice per direction: its length is your average, the ring is a pass
     $('rose').setAttribute('viewBox', '-52 -52 104 104'); $('rose').setAttribute('aria-label', 'Skill in each direction');
     const R = v => 4 + 38 * reach(v), P = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(-r * Math.sin(a)).toFixed(1)}`;
-    const line = (d, a, i) => { const v = standing(d); return `<path d="M${P(3, a)}L${P(R(v ?? 0), a)}" class="ray ${grade(d)}" opacity="${solid(d)}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}${splits(save.kind) ? '' : `, ${d.last.length} of ${needs(save.kind)} tries`}</title></path>`; };
-    const spokes = Array.from({ length: 8 }, (_, i) => line(s.dirs[i], i * Math.PI / 4, i)).join('');
+    const slice = (d, a, i) => { const v = standing(d), r = R(v ?? 0), h = Math.PI / 8 - 0.05; return `<path d="M0 0L${P(r, a - h)}A${r} ${r} 0 0 0 ${P(r, a + h)}Z" class="slice ${grade(d)}" opacity="${solid(d)}"><title>${ARROWS[i]} ${v === null ? 'not tried' : Math.round(v)}${splits(save.kind) ? '' : `, ${d.last.length} of ${needs(save.kind)} tries`}</title></path>`; };
+    const spokes = Array.from({ length: 8 }, (_, i) => slice(s.dirs[i], i * Math.PI / 4, i)).join('');
     const ways = target.mix ? target.mix.map((m, i) => [i, m]).filter(w => w[1] >= 0.08) : [[target.dir, 0.4]];
     const now = ways.map(([i, m]) => `<circle cx="${47 * Math.cos(i * Math.PI / 4)}" cy="${-47 * Math.sin(i * Math.PI / 4)}" r="${1.4 + 4 * m}"/>`).join(''); // bigger where more of the curve goes that way
     $('rose').innerHTML = `<circle r="${R(PASS)}" class="ring"/>${spokes}${now}`;
     const known = s.dirs.map((d, i) => [standing(d), ARROWS[i]]).filter(d => d[0] !== null).sort((a, b) => b[0] - a[0]);
     $('strong').textContent = known.length > 1 ? `Best ${known[0][1]} ${Math.round(known[0][0])}` : '';
-    $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'The lines grow as you practice each direction.';
+    $('weak').textContent = known.length > 1 ? `Weakest ${known[known.length - 1][1]} ${Math.round(known[known.length - 1][0])}` : 'The slices grow as you practice each direction.';
   }
 
   const FLASH = 550, AHEAD = 30, ASIDE = 36; // ms the score stays before it fades, px past the end of the stroke, px away from the leaning pencil
