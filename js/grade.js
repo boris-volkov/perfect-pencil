@@ -32,6 +32,7 @@ const HARSH = {
   DIP: 0.2,       // speed loss that is forgiven
   ENDS: 0.2,      // how much more is forgiven at the sharp ends of an ellipse, where the hand may ease off
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
+  MEDIUM: 900,    // px round an ellipse or circle: larger ones get less room for their size, smaller ones more
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
   STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
@@ -205,7 +206,9 @@ function grade(raw, target) {
   const weighed = a => Math.sqrt(a.reduce((s, v, i) => s + (v * mine[i].w) ** 2, 0) / mine.reduce((s, q) => s + q.w ** 2, 0));
   const strays = hits.map(h => h.d), gaps = goal.map(q => nearest(q, mine)), missed = rms(gaps.map(q => q.d));
   // An ellipse packs a lot of drawing into a small space, so go by the length of a lap instead of its size.
-  const scale = target.closed ? 0.9 * target.length : target.size;
+  // A hand's error and its wobble grow with the size, but not as fast: to the power 0.63 and 0.82 in 265 real
+  // ellipses. With 0.72 for the room, small, medium and large ones come out equally hard.
+  const lap = 0.9 * target.length, scale = target.closed ? HARSH.MEDIUM * (lap / HARSH.MEDIUM) ** 0.72 : target.size;
   const tol = Math.max(HARSH.TOL_MIN, HARSH.TOL * scale) * (target.slack || 1); // slack: the target was not shown
   // Everywhere below, errors are measured in units of the room allowed at that point of the target.
   const [byWidth, plus, byLength] = HARSH.RIBBON, wideAt = i => target.width[Math.round(i / 239 * (target.width.length - 1))];
@@ -228,10 +231,11 @@ function grade(raw, target) {
     const h = near[i], a = ref[h.i - 1], b = ref[h.i], l = dist(a, b) || 1;
     return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
-  // A bow or a lopsided shape is slow, and accuracy has charged for it already. Around an ellipse the way is
-  // some three times its width, so slow is measured by the width there, as it is by the length of a line.
-  const slow = blur(side, samples * (target.closed ? 0.018 : 0.05) * Math.min(1, target.length / total));
-  const wobble = weighed(side.map((e, i) => e - slow[i]));
+  // A lopsided ellipse, egg-shaped or a bit square or off to one side, can still be drawn smoothly, and
+  // accuracy has charged for it already. So its broad swing is taken out first. Waves are not.
+  const plain = target.closed ? swing(side, hits.map(h => h.i / goal.length), m.pos.map(p => p.w ?? 1)) : side.map(() => 0);
+  const rest = side.map((e, i) => e - plain[i]), slow = blur(rest, samples * 0.05 * Math.min(1, target.length / total));
+  const wobble = weighed(rest.map((e, i) => e - slow[i]));
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * scale)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
@@ -396,6 +400,18 @@ function diagnose(target, mine, error, out) {
 }
 
 const spread = (n, pairs) => { const out = new Array(n).fill(0); for (const [i, v] of pairs) out[Math.min(n - 1, i)] += v; return out; };
+
+/* The broad swing of an error once, twice or three times round: the least squares fit of a level and
+ * three pairs of sine and cosine to e at places u, 0 to 1 round. */
+function swing(e, u, w) {
+  const B = u.map(t => { const a = 2 * Math.PI * t; return [1, Math.cos(a), Math.sin(a), Math.cos(2 * a), Math.sin(2 * a), Math.cos(3 * a), Math.sin(3 * a)]; }), K = 7;
+  const M = Array.from({ length: K }, (_, r) => [...Array.from({ length: K }, (_, c) => B.reduce((z, b, i) => z + w[i] * b[r] * b[c], r === c ? 1e-6 : 0)), B.reduce((z, b, i) => z + w[i] * b[r] * e[i], 0)]);
+  for (let c = 0; c < K; c++) {
+    let p = c; for (let r = c + 1; r < K; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < K; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= K; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return B.map(b => b.reduce((z, v, k) => z + v * M[k][K] / M[k][k], 0));
+}
 
 /* Where the points went. The total is a product of powers, so its logarithm is a sum: each
  * part's share of the lost points is its share of that sum, and inside a part each spot's
