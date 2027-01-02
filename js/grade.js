@@ -228,7 +228,9 @@ function grade(raw, target) {
     const h = near[i], a = ref[h.i - 1], b = ref[h.i], l = dist(a, b) || 1;
     return ((b.x - a.x) * (q.y - h.y) - (b.y - a.y) * (q.x - h.x)) / l;
   });
-  const slow = blur(side, samples * 0.05 * Math.min(1, target.length / total));
+  // A bow or a lopsided shape is slow, and accuracy has charged for it already. Around an ellipse the way is
+  // some three times its width, so slow is measured by the width there, as it is by the length of a line.
+  const slow = blur(side, samples * (target.closed ? 0.018 : 0.05) * Math.min(1, target.length / total));
   const wobble = weighed(side.map((e, i) => e - slow[i]));
   const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * scale)) ** 1.2));
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
