@@ -46,7 +46,7 @@ Each stroke is matched to the edge it fits, and each edge is graded like a line.
 
 ### Copy a shape
 
-A shape in a frame on one side and an empty frame on the other: copy the shape, and the way it sits in the frame, with as many strokes as you like, then press Done. **Shape** is judged after your drawing has been moved and scaled to fit best, so it is about angles and proportions alone. **Placement** is how far it had to be moved and scaled. Light construction lines are left out of it. From level 4 the empty frame may be smaller or larger. See `COPY` at the top of `js/copy.js`.
+A shape in a frame on one side and an empty frame on the other: copy the shape, and the way it sits in the frame, with as many strokes as you like, then press Done. **Shape** is judged after your drawing has been moved and scaled to fit best, so it is about angles and proportions alone. **Placement** is how far it had to be moved and scaled. Light construction lines are left out of it. The frame starts tight around the shape and gets looser up to level 6. From level 4 the empty frame may be smaller or larger. See `COPY` at the top of `js/copy.js`.
 
 ### Mirror
 

@@ -16,6 +16,9 @@ const COPY = {
   SLACK: [0, 1.6, 1.4, 1.2, 1.1], // by level: how much more is forgiven, 1 from level 5
 };
 const SCALES = [[1], [1], [1], [1], [1, 0.8], [0.75, 1.25], [0.75, 1.3], [0.7, 1.4], [0.65, 1.45], [0.6, 1.5], [0.5, 1.6]]; // by level
+// How much of the frame the shape fills, by level: tight frames give edges to measure from, loose ones leave it to the eye.
+const FILL = [[], [0.82, 0.88], [0.77, 0.85], [0.71, 0.81], [0.64, 0.78], [0.55, 0.75], [0.45, 0.72]];
+const SUIT = [0, 60, 60, 40, 12, 4, 1]; // ...and out of how many the shape is picked that suits the frame best
 const rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -41,20 +44,27 @@ function character(l) {
   return Math.sqrt(R.reduce((z, v) => z + (v - m) ** 2, 0) / n) / m;
 }
 
-/* want: [0 straight sides, 1 curved, 2 divided in two; 3 tall frame, 4 square, 5 wide] */
-function make(level, want, box) {
+function figure(level, want) {
   const n = Math.min(9, (want[0] === 1 ? 4 : 3) + Math.ceil(level / 2) + (want[0] === 2 ? 0 : Math.random() < 0.5 ? 1 : 0)); let q = outline(n); for (let i = 0; want[0] === 1 && i < 60 && character(round(q)) < 0.12; i++) q = outline(n);
   const lines = [[...(want[0] === 1 ? round(q) : q)]]; lines[0].push(lines[0][0]);
   if (want[0] === 2) { // from one corner to another by way of the inside
     const i = Math.random() * n | 0, j = (i + (n < 4 ? 1 : 2 + (Math.random() * (n - 3) | 0))) % n, m = { x: rand(-0.16, 0.16), y: rand(-0.16, 0.16) };
     lines.push([q[i], m, n < 4 ? { x: (q[j].x + q[(j + 1) % n].x) / 2, y: (q[j].y + q[(j + 1) % n].y) / 2 } : q[j]]);
   }
+  return lines;
+}
+
+/* want: [0 straight sides, 1 curved, 2 divided in two; 3 tall frame, 4 square, 5 wide] */
+function make(level, want, box) {
   const scale = pick(SCALES[level]), short = want[1] === 4 ? 1 : rand(0.64, 0.76), uw = want[1] === 3 ? short : 1, uh = want[1] === 5 ? short : 1, gap = 60;
-  const long = Math.min((430 + 12 * level) * (want[1] === 4 ? 0.86 : 1), (box.w - gap - 10) / (1 + scale) / uw, box.h / Math.max(1, scale) / uh), w = uw * long, h = uh * long; // both frames fit the page
-  const all = lines.flat(), lx = Math.min(...all.map(p => p.x)), hx = Math.max(...all.map(p => p.x)), ly = Math.min(...all.map(p => p.y)), hy = Math.max(...all.map(p => p.y));
-  const k = Math.min(w * rand(0.45, 0.72) / (hx - lx), h * rand(0.45, 0.72) / (hy - ly)), sw = (hx - lx) * k, sh = (hy - ly) * k;
-  // anywhere but dead center, and never touching the frame
-  let ox, oy, tries = 0; do { ox = rand(0.07 * w, 0.93 * w - sw); oy = rand(0.07 * h, 0.93 * h - sh); } while (tries++ < 50 && Math.hypot((ox + sw / 2) / w - 0.5, (oy + sh / 2) / h - 0.5) < 0.05);
+  const long = Math.min((345 + 21 * level) * (want[1] === 4 ? 0.86 : 1), (box.w - gap - 10) / (1 + scale) / uw, box.h / Math.max(1, scale) / uh), w = uw * long, h = uh * long, step = Math.min(6, level); // both frames fit the page
+  const ends = l => { const all = l.flat(), x = all.map(p => p.x), y = all.map(p => p.y); return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)]; };
+  let lines, misfit = 1e9; for (let i = 0; i < SUIT[step]; i++) { const l = figure(level, want), [a, b, c, d] = ends(l), off = Math.abs(Math.log((b - a) / (d - c) * h / w)); if (off < misfit) { misfit = off; lines = l; } }
+  const [lx, hx, ly, hy] = ends(lines);
+  const k = Math.min(w * rand(...FILL[step]) / (hx - lx), h * rand(...FILL[step]) / (hy - ly)), sw = (hx - lx) * k, sh = (hy - ly) * k;
+  // anywhere but dead center, as far as there is room, and never touching the frame
+  const edge = [0, 0.045, 0.05, 0.06][level] || 0.07, rx = 1 - 2 * edge - sw / w, ry = 1 - 2 * edge - sh / h, least = Math.min(0.05, 0.3 * Math.hypot(rx, ry));
+  let ox, oy, tries = 0; do { ox = (edge + rx * Math.random()) * w; oy = (edge + ry * Math.random()) * h; } while (tries++ < 50 && Math.hypot((ox + sw / 2) / w - 0.5, (oy + sh / 2) / h - 0.5) < least);
   const W = w * (1 + scale) + gap, x = box.x + (box.w - W) / 2, y = f => box.y + (box.h - h * f) / 2;
   const from = { x, y: y(1), w, h }, to = { x: x + w + gap, y: y(scale), w: w * scale, h: h * scale }, put = (r, f) => lines.map(l => l.map(p => ({ x: r.x + (ox + (p.x - lx) * k) * f, y: r.y + (oy + (p.y - ly) * k) * f })));
   return { from, to, scale, slack: COPY.SLACK[level] || 1, lines: put(from, 1), goal: put(to, scale) };
