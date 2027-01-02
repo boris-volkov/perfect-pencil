@@ -19,7 +19,8 @@ const toast = text => {
 
 /* ---- saving the drawing (this browser only) --------------------------------- */
 const store = { db: null, run(fn) { try { if (this.db) fn(this.db.transaction('strokes', 'readwrite').objectStore('strokes')); } catch (e) {} } };
-const page = { strokes: [], redo: [], cleared: null, seq: 0 };
+const page = { strokes: [], redo: [], cleared: null, seq: 0, cam: { x: 0, y: 0 } }; // cam: which part of the page the window shows
+try { const c = JSON.parse(localStorage.getItem('perfect-pencil-view')); if (c && isFinite(c.x) && isFinite(c.y)) page.cam = { x: +c.x, y: +c.y }; } catch (e) {}
 
 function openStore() {
   try {
@@ -32,7 +33,7 @@ function openStore() {
         if (!saved.length || page.strokes.length || pen.active) return;
         page.strokes = saved; page.seq = saved[saved.length - 1].id;
        
-        if (mode === 'draw') { engine.load(page.strokes); buttons(); }
+        if (mode === 'draw') { engine.load(page.strokes, page.cam); buttons(); }
       }; });
     };
   } catch (e) { /* private browsing: the page just is not kept */ }
@@ -62,7 +63,7 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
   paper.addEventListener(type, e => log.add(e), { capture: true, passive: true });
 
 /* ---- settings ---------------------------------------------------------------------- */
-const prefs = { tip: false, shadow: true, crosshair: true, records: true, dev: false };
+const prefs = { tip: false, shadow: true, crosshair: true, records: true, map: false, dev: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('perfect-pencil-settings') || '{}')); } catch (e) {}
 function settings(open) {
   if ($('settings').hidden === !open) return;
@@ -117,6 +118,11 @@ paper.addEventListener('pointerdown', start);
 function start(e) {
   settings(false);
   if (pen.active && (pen.active.type === 'pen' || pen.active.id === e.pointerId)) { log.say('last stroke never ended'); finish({ type: 'lost', pointerId: pen.active.id, timeStamp: e.timeStamp }); }
+  if (pan.drag) { // a palm, or the last drag never heard of its end: a pen can come back under another number
+    if (e.pointerType === 'touch' && pan.drag.type !== 'touch') return;
+    pan.drag.x = NaN; pan.drag.id = e.pointerId; pan.end(e);
+  }
+  if (pan.held && !pen.active && mode === 'draw') { e.preventDefault(); return pan.start(e); }
   if (pen.active || (e.button > 0 && e.button !== 5)) return log.say('ignored: ' + (pen.active ? 'busy' : 'other button'));
   if (e.pointerType === 'pen') pen.seen = true;
   else if (e.pointerType === 'touch' && pen.seen) {
@@ -132,7 +138,7 @@ function start(e) {
   window.focus(); // beside a chat the keyboard is elsewhere, and the shortcuts would go there
   if (mode === 'practice' && !Practice.begin()) return;
   try { paper.setPointerCapture(e.pointerId); } catch (x) {}
-  if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes); }
+  if (mode === 'draw' && !page.strokes.length) { engine.load(page.strokes, page.cam); }
   pen.active = { id: e.pointerId, type: e.pointerType, stroke: new Stroke(inHand()), raw: [], data: [], run: 0, v: 0, last: null, moves: 0, points: [] };
   if (e.pointerType === 'pen') { pen.active.landing = { all: [], off: 0 }; engine.save(); }
   feed(e);
@@ -242,9 +248,15 @@ function bridge(a, now) {
   return true;
 }
 
-function flush(a) { const d = a.stroke.take(); if (d.length) { a.data.push(d); engine.stamps(d); } }
+function flush(a) { // the pen works in window positions; here its marks get their place on the page
+  const d = a.stroke.take(); if (!d.length) return;
+  for (let i = 0; i < d.length; i += 7) { d[i] += engine.cam.x; d[i + 1] += engine.cam.y; }
+  a.data.push(d); engine.stamps(d);
+}
 
 paper.addEventListener('pointermove', e => {
+  if (pan.drag && e.pointerId === pan.drag.id && !e.buttons && !(e.pressure > 0)) { pan.drag.x = pan.drag.y = NaN; pan.end(e); } // it came up out of sight
+  if (pan.drag) return pan.move(e);
   if (pen.active && e.pointerType === 'pen' && e.pointerId === pen.active.id && !e.buttons && !(e.pressure > 0)) {
     // Firefox delivers one last hover event just after the pen lands. Only a pen that stays up has lifted.
     if (e.timeStamp - pen.active.last.t < 40) return log.say('stale hover, ignored');
@@ -295,6 +307,7 @@ function reach(a, e) {
   }
 }
 function finish(e) {
+  if (pan.drag) return pan.end(e);
   const a = pen.active;
   if (!a || e.pointerId !== a.id) return;
   // a quick dab may give only its landing, with next to no pressure in it: assume a light hand, not nothing
@@ -328,6 +341,30 @@ function tones(near = 1.5) {
   };
 }
 
+/* ---- moving around ------------------------------------------------------------------------
+ * The page has no edges: hold Space and drag. Practice keeps to one window. */
+const pan = {
+  held: false, drag: null, to: null, until: 0,
+  hold(on) { if (on !== this.held) { this.held = on; document.body.classList.toggle('panning', on || !!this.drag); if (!on) this.until = performance.now() + 1500; } },
+  start(e) { this.drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, from: { ...engine.cam } }; try { paper.setPointerCapture(e.pointerId); } catch (x) {} document.body.classList.add('panning', 'dragging'); },
+  move(e) { const d = this.drag; if (e.pointerId === d.id && !isNaN(d.x)) this.to = { x: d.from.x - (e.clientX - d.x), y: d.from.y - (e.clientY - d.y) }; },
+  end(e) { if (e.pointerId !== this.drag.id) return; this.move(e); this.drag = null; this.until = performance.now() + 1500; document.body.classList.toggle('panning', this.held); document.body.classList.remove('dragging'); this.step(); this.keep(); },
+  step() { if (this.to) { engine.look(this.to); page.cam = { ...engine.cam }; this.to = null; } }, // once a frame, however many events came
+  keep() { try { localStorage.setItem('perfect-pencil-view', JSON.stringify(page.cam)); } catch (e) {} },
+};
+function reveal(s) { // undo and redo should be seen to happen
+  const b = Pencil.boxOf(s.data), c = engine.cam;
+  if (b.x1 > c.x && b.y1 > c.y && b.x0 < c.x + engine.w && b.y0 < c.y + engine.h) return;
+  pan.to = { x: (b.x0 + b.x1 - engine.w) / 2, y: (b.y0 + b.y1 - engine.h) / 2 }; pan.step(); pan.keep(); pan.until = performance.now() + 1500;
+}
+const mapCanvas = $('map');
+function map(now) {
+  const on = mode === 'draw' && (prefs.map || pan.held || !!pan.drag || now < pan.until);
+  if (mapCanvas.hidden === on) mapCanvas.hidden = !on;
+  if (!on) { map.was = ''; return; }
+  const name = [engine.cam.x, engine.cam.y, engine.w, engine.h, engine.strokes.length, page.seq].join(); if (name !== map.was) { map.was = name; Minimap.draw(mapCanvas, engine); }
+}
+
 /* ---- draw mode ------------------------------------------------------------------------- */
 function buttons() {
   $('undo').disabled = !page.strokes.length && !page.cleared;
@@ -336,16 +373,16 @@ function buttons() {
 }
 function undo() {
   if (pen.active) return;
-  if (page.strokes.length) { const s = engine.pop(); page.redo.push(s); store.run(o => o.delete(s.id)); }
+  if (page.strokes.length) { reveal(page.strokes[page.strokes.length - 1]); const s = engine.pop(); page.redo.push(s); store.run(o => o.delete(s.id)); }
   else if (page.cleared) {
-    page.strokes = page.cleared; page.cleared = null; engine.load(page.strokes);
+    page.strokes = page.cleared; page.cleared = null; engine.load(page.strokes, page.cam = page.was || page.cam); pan.keep();
     store.run(o => page.strokes.forEach(s => o.put(s)));
   }
   buttons();
 }
 function redo() {
   const s = !pen.active && page.redo.pop();
-  if (s) { engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
+  if (s) { reveal(s); engine.stamps(s.data); engine.push(s); store.run(o => o.put(s)); buttons(); }
 }
 $('lead').innerHTML = RACK.map((id, i) => { const { name, color } = Pencil.PENCILS[id], key = id === ERASER ? 'E' : i + 1;
   return `<button data-pencil="${id}" title="${name} (${key})" aria-label="${name}" class="${id === ERASER ? 'eraser' : ''}"><i style="background:rgb(${color})"></i></button>`; }).join('');
@@ -360,7 +397,8 @@ for (const b of document.querySelectorAll('#lead button')) b.onclick = () => pic
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('clear').onclick = () => {
   page.cleared = page.strokes; page.strokes = []; page.redo = [];
-  engine.load(page.strokes); store.run(o => o.clear()); buttons(); toast('New page. Undo brings the old one back.');
+  page.was = page.cam; page.cam = { x: 0, y: 0 }; pan.keep();
+  engine.load(page.strokes, page.cam); store.run(o => o.clear()); buttons(); toast('New page. Undo brings the old one back.');
 };
 
 let hosted = null; // inside a claude.ai page, files are saved through the host
@@ -372,8 +410,7 @@ async function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 $('save').onclick = () => {
-  engine.draw();
-  paper.toBlob(async blob => { try { await download(blob, `pencil-${stamp()}.png`); } catch (e) { toast('The drawing was not saved.'); } });
+  engine.picture().toBlob(async blob => { try { await download(blob, `pencil-${stamp()}.png`); } catch (e) { toast('The drawing was not saved.'); } });
 };
 
 /* ---- records ---------------------------------------------------------------------------------- */
@@ -820,13 +857,13 @@ const Practice = (() => {
 /* ---- modes, keys, frame loop ------------------------------------------------------------------ */
 const bar = () => document.body.style.setProperty('--bar', document.querySelector('header').offsetHeight + 'px'); // the header can wrap
 function setMode(m) {
-  if (pen.active) return;
-  settings(false);
+  if (pen.active || pan.drag) return;
+  settings(false); pan.hold(false); pan.until = 0;
   mode = document.body.dataset.mode = m;
   $('mode-draw').setAttribute('aria-pressed', m === 'draw'); $('mode-practice').setAttribute('aria-pressed', m === 'practice');
   bar();
   if (m === 'practice') Practice.next();
-  else { Practice.overlay(); engine.load(page.strokes); buttons(); }
+  else { Practice.overlay(); engine.load(page.strokes, page.cam); buttons(); }
   pen.stale = true;
 }
 $('mode-draw').onclick = () => setMode('draw'); $('mode-practice').onclick = () => setMode('practice');
@@ -851,6 +888,10 @@ addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) Practice.next(true);
   }
 });
+/* Space is taken from the buttons in Draw: one that was just clicked would otherwise be pressed again. */
+addEventListener('keydown', e => { if (e.key === ' ' && mode === 'draw' && engine && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); if (!pen.active) pan.hold(true); } });
+addEventListener('keyup', e => { if (e.key === ' ') { if (pan.held) e.preventDefault(); pan.hold(false); } });
+addEventListener('blur', () => pan.hold(false));
 const unshift = () => { if (pen.shift) { pen.shift = false; pen.tilt = 35 * Math.PI / 180; pen.stale = true; } };
 addEventListener('keyup', e => { if (e.key === 'Shift') unshift(); });
 addEventListener('blur', unshift);
@@ -886,7 +927,7 @@ function calm(now) {
  * size. A hovering pen has no pressure to report, so it borrows the usual one of the last stroke. */
 const shade = { x: 0, y: 0, t: 0, on: false };
 function shadow(now) {
-  const p = pen.active || !prefs.shadow ? null : pen.over, s = shade, el = $('shadow');
+  const p = pen.active || pan.held || pan.drag || !prefs.shadow ? null : pen.over, s = shade, el = $('shadow');
   if (!p) { if (s.on) { s.on = false; el.hidden = true; } return; }
   const tilt = pen.shift && p.pressure ? pen.tilt : p.tilt, tx = tilt * Math.cos(p.az), ty = tilt * Math.sin(p.az);
   const e = s.on ? 1 - Math.exp(-Math.min(100, now - s.t) / 40) : 1; // settle the tilt sensor, but never lag the position
@@ -901,10 +942,11 @@ function shadow(now) {
 for (const [on, type] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'pageshow'], [paper, 'pointerenter']]) on.addEventListener(type, () => { frame.more = 4; }); // coming back: show the page afresh
 function frame(now = performance.now()) {
   requestAnimationFrame(frame);
+  pan.step();
   // A few more times than needed, in case the screen misses one.
   if (engine.dirty) frame.more = 4;
   if (frame.more > 0) { engine.draw(); frame.more--; }
-  calm(now); shadow(now);
+  calm(now); shadow(now); map(now);
 }
 
 try {

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&family=Covered+By+Your+Grace&display=swap">
-<link rel="stylesheet" href="style.css?v=01012004">
+<link rel="stylesheet" href="style.css?v=01012019">
 </head>
 <body data-mode="draw">
 <canvas id="paper"></canvas>
@@ -46,6 +46,8 @@
 </header>
 
 <p id="broken" hidden></p>
+
+<canvas id="map" hidden aria-label="Map of the page"></canvas>
 
 <div id="tool">
 <figure id="tip" aria-label="The pencil in profile">
@@ -94,12 +96,14 @@
   <p>The patch of lead that will touch the paper, at the tilt you are holding and the pressure of your last stroke.</p>
   <label><input type="checkbox" id="set-crosshair"> Crosshair</label>
   <p>Marks the tip of the pencil. A tilted lead draws beside its tip, so the mark lands off center.</p>
+  <label><input type="checkbox" id="set-map"> Always show the map</label>
+  <p>In Draw, hold Space and drag to move the page. The map shows all you have drawn, with a frame around the part in the window, and comes up by itself while you move.</p>
   <label><input type="checkbox" id="set-records"> Keep practice records</label>
   <p>Every try, with its scores and pen data, stored in this browser. Nothing is sent anywhere.</p>
   <button id="open-records">Records</button>
   <label><input type="checkbox" id="set-dev"> Developer tools</label>
   <p>Adds a level picker and reset buttons to the practice panel.</p>
-  <p id="version">Version: Jan 1, 8:04 pm</p>
+  <p id="version">Version: Jan 1, 8:19 pm</p>
 </section>
 
 <section id="records" hidden aria-label="Practice records">
@@ -117,16 +121,17 @@
 <p id="flash" aria-hidden="true"></p>
 <p id="toast" role="status"></p>
 
-<script src="js/pencil.js?v=01012004"></script>
-<script src="js/grade.js?v=01012004"></script>
-<script src="js/sketch.js?v=01012004"></script>
-<script src="js/letterfonts.js?v=01012004"></script>
-<script src="js/letters.js?v=01012004"></script>
-<script src="js/gradient.js?v=01012004"></script>
-<script src="js/copy.js?v=01012004"></script>
-<script src="js/mirror.js?v=01012004"></script>
-<script src="js/drills.js?v=01012004"></script>
-<script src="js/records.js?v=01012004"></script>
-<script src="js/app.js?v=01012004"></script>
+<script src="js/pencil.js?v=01012019"></script>
+<script src="js/grade.js?v=01012019"></script>
+<script src="js/sketch.js?v=01012019"></script>
+<script src="js/letterfonts.js?v=01012019"></script>
+<script src="js/letters.js?v=01012019"></script>
+<script src="js/gradient.js?v=01012019"></script>
+<script src="js/copy.js?v=01012019"></script>
+<script src="js/mirror.js?v=01012019"></script>
+<script src="js/drills.js?v=01012019"></script>
+<script src="js/records.js?v=01012019"></script>
+<script src="js/map.js?v=01012019"></script>
+<script src="js/app.js?v=01012019"></script>
 </body>
 </html>

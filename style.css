@@ -8,6 +8,8 @@ body { background: var(--paper); color: var(--lead); font: 500 16px/1.4 Barlow, 
 #paper, #marks { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #paper { cursor: crosshair; } .no-crosshair #paper { cursor: none; }
 #marks { pointer-events: none; }
+.panning #paper { cursor: grab; } .dragging #paper { cursor: grabbing; }
+#map { position: fixed; right: 16px; bottom: 16px; width: 224px; height: 168px; border: 2px solid var(--lead); border-radius: 6px; pointer-events: none; }
 #shadow { position: fixed; left: 0; top: 0; width: 2px; height: 2px; margin: -1px; border-radius: 50%; background: var(--lead); opacity: .3; pointer-events: none; }
 #shadow.eraser { background: #fff6ea; }
 

@@ -64,6 +64,10 @@ There are two styles: Fondamento, a plain broad-pen hand by Brian J. Bonislawsky
 
 After a grade, just draw to try the same target again, or press Next for a new one.
 
+### Moving around
+
+The page in Draw has no edges: hold Space and drag. A map comes up while you move, or always if Settings > Always show the map is on. Undo and redo go to where the stroke is, and Save takes the whole drawing. Strokes are kept as places on the page (`Engine.look` in `js/pencil.js` moves the window over them); Practice keeps to one window.
+
 ### Records
 
 Settings > Records compares the games: how many tries, the middle score on a first try and on all tries, how the scores are spread, and how many tries a level takes. Every try is kept in the browser with its target and all its pen samples, so "Save as a file" gives a JSON file that old tries can be graded again from. `Records.unpack` and `Records.restore` in `js/records.js` read the squeezed columns. Each browser, and each address the page is opened from, has records of its own.

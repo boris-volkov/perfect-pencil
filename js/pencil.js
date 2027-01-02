@@ -242,9 +242,9 @@ function makeGrain(size) { // tileable value noise, equalised so heights are uni
 const GRAIN = 1024;
 const STAMP_VS = `#version 300 es
 layout(location=0) in vec2 corner; layout(location=1) in vec4 box; layout(location=2) in vec3 ink;
-uniform vec2 page; out vec2 v; out vec2 at; flat out vec2 r; flat out vec2 fb;
+uniform vec2 page, cam; out vec2 v; out vec2 at; flat out vec2 r; flat out vec2 fb;
 void main(){ r=box.zw; fb=ink.yz; v=corner*(r+1.); float c=cos(ink.x),s=sin(ink.x);
-  at=box.xy+vec2(c*v.x-s*v.y,s*v.x+c*v.y); gl_Position=vec4(at/page*2.-1.,0,1); }`;
+  at=box.xy+vec2(c*v.x-s*v.y,s*v.x+c*v.y); gl_Position=vec4((at-cam)/page*2.-1.,0,1); }`;
 const STAMP_FS = `#version 300 es
 precision highp float; in vec2 v; in vec2 at; flat in vec2 r; flat in vec2 fb;
 uniform sampler2D grain; uniform float dpr, tooth; out vec4 o;
@@ -266,16 +266,30 @@ const PAGE_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 uv;
 void main(){ uv=vec2(corner.x,-corner.y)*.5+.5; gl_Position=vec4(corner,0,1); }`;
 const PAGE_FS = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, layer; out vec4 o;
+precision highp float; in vec2 uv; uniform sampler2D ink, grain; uniform vec2 page, cam, layer; out vec4 o;
 void main(){ vec4 lead=texture(ink,uv); float m=-log(max(1.-lead.a,.0005))*layer.x, k=layer.y-1.;
   float top=7.6*layer.x, d=k<.01?1.-exp(-m):(1.-pow(1.+k*m,-1./k))/(1.-pow(1.+k*top,-1./k)), h= // the most a spot can hold is full black
-    texture(grain,uv*page*2./${GRAIN}.).r;
+    texture(grain,(uv*page+cam)*2./${GRAIN}.).r;
   vec3 paper=${glsl(PAPER)}+(h-.5)*.006;
   o=vec4(mix(paper,exp(-3.*lead.rgb/max(lead.a,1e-4)),min(1.,d)),1); }`;
 
+/* The part of the page that a stroke touches. */
+const boxes = new WeakMap();
+function boxOf(data) {
+  let b = boxes.get(data); if (b) return b;
+  b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+  for (let i = 0; i < data.length; i += N) {
+    const r = Math.max(data[i + 2], data[i + 3]) + 2;
+    b.x0 = Math.min(b.x0, data[i] - r); b.x1 = Math.max(b.x1, data[i] + r); b.y0 = Math.min(b.y0, data[i + 1] - r); b.y1 = Math.max(b.y1, data[i + 1] + r);
+  }
+  boxes.set(data, b); return b;
+}
+
+/* The page has no edges. Stamps are placed on it, and the canvas is a window whose top left corner
+ * is at `cam`, always a whole number of screen pixels so that a mark looks the same wherever it is. */
 class Engine {
   constructor(canvas) {
-    this.canvas = canvas; this.strokes = []; this.dirty = false;
+    this.canvas = canvas; this.strokes = []; this.dirty = false; this.cam = { x: 0, y: 0 }; this.clip = null;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.init(); this.resize(true); });
     this.init(); this.resize(true);
@@ -337,7 +351,7 @@ class Engine {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight, d = Math.min(devicePixelRatio || 1, 3);
     if (!w || !h || (!force && w === this.w && h === this.h && d === this.dpr)) return;
     Object.assign(this, { w, h, dpr: d, W: Math.round(w * d), H: Math.round(h * d) });
-    this.canvas.width = this.W; this.canvas.height = this.H;
+    this.canvas.width = this.W; this.canvas.height = this.H; this.cam = this.whole(this.cam);
     for (const t of [this.live, this.base, this.saved, this.rubbed, this.under]) if (t) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fb); }
     this.rubbed = this.under = null; // made when the eraser is first used
     this.live = this.target(); this.base = this.target(); this.saved = this.target();
@@ -347,13 +361,14 @@ class Engine {
   stamps(data, to) {
     if (!data.length || this.lost) return;
     if (data[5] >= 2 * ERASER) return this.erase(data, to || this.live);
-    this.lay(data, to || this.live);
+    const gl = this.gl, c = this.clip; if (c) { gl.enable(gl.SCISSOR_TEST); gl.scissor(c.x, c.y, c.w, c.h); }
+    this.lay(data, to || this.live); if (c) gl.disable(gl.SCISSOR_TEST);
   }
   lay(data, to) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, this.W, this.H);
     gl.useProgram(this.stampProg.p); gl.bindVertexArray(this.stampVao);
-    gl.uniform2f(this.stampProg.u('page'), this.w, this.h);
+    gl.uniform2f(this.stampProg.u('page'), this.w, this.h); gl.uniform2f(this.stampProg.u('cam'), this.cam.x, this.cam.y);
     gl.uniform1f(this.stampProg.u('dpr'), this.dpr); gl.uniform1i(this.stampProg.u('grain'), 1);
     gl.uniform1f(this.stampProg.u('tooth'), LEAD.TOOTH);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
@@ -365,13 +380,9 @@ class Engine {
   erase(data, to) {
     const gl = this.gl;
     if (!this.rubbed) { this.rubbed = this.target(); this.under = this.target(); }
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; // only the part of the page being rubbed
-    for (let i = 0; i < data.length; i += N) {
-      const r = Math.max(data[i + 2], data[i + 3]) + 2;
-      x0 = Math.min(x0, data[i] - r); x1 = Math.max(x1, data[i] + r); y0 = Math.min(y0, data[i + 1] - r); y1 = Math.max(y1, data[i + 1] + r);
-    }
-    x0 = Math.max(0, Math.floor(x0 * this.dpr)); y0 = Math.max(0, Math.floor(y0 * this.dpr));
-    x1 = Math.min(this.W, Math.ceil(x1 * this.dpr)); y1 = Math.min(this.H, Math.ceil(y1 * this.dpr));
+    const b = boxOf(data), { cam, dpr: d } = this, c = this.clip || { x: 0, y: 0, w: this.W, h: this.H }; // only the part being rubbed
+    const x0 = Math.max(c.x, Math.floor((b.x0 - cam.x) * d)), y0 = Math.max(c.y, Math.floor((b.y0 - cam.y) * d));
+    const x1 = Math.min(c.x + c.w, Math.ceil((b.x1 - cam.x) * d)), y1 = Math.min(c.y + c.h, Math.ceil((b.y1 - cam.y) * d));
     if (x1 <= x0 || y1 <= y0) return;
     gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.rubbed.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -401,15 +412,64 @@ class Engine {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.base.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.baked = Math.max(0, this.strokes.length - 25);
-    for (let i = 0; i < this.baked; i++) this.stamps(this.strokes[i].data, this.base);
+    this.some(0, this.baked, this.base);
     this.replay();
+  }
+  some(from, to, layer) { // those strokes that show in the window, or in the part of it being filled
+    const d = this.dpr, c = this.clip || { x: 0, y: 0, w: this.W, h: this.H }, x = this.cam.x + c.x / d, y = this.cam.y + c.y / d;
+    for (let i = from; i < to; i++) { const b = boxOf(this.strokes[i].data); if (b.x1 > x && b.y1 > y && b.x0 < x + c.w / d && b.y0 < y + c.h / d) this.stamps(this.strokes[i].data, layer); }
   }
   replay() {
     this.copy(this.base, this.live);
-    for (let i = this.baked; i < this.strokes.length; i++) this.stamps(this.strokes[i].data);
+    this.some(this.baked, this.strokes.length, this.live);
     this.dirty = true;
   }
-  load(strokes) { this.strokes = strokes; this.rebuild(); }
+  load(strokes, cam = { x: 0, y: 0 }) { this.strokes = strokes; this.cam = this.whole(cam); this.rebuild(); }
+
+  /* Moving the window. What stays in sight slides over, and only the strips that come into sight are drawn. */
+  whole(p) { return { x: Math.round(p.x * this.dpr) / this.dpr, y: Math.round(p.y * this.dpr) / this.dpr }; }
+  look(p) {
+    const to = this.whole(p), { W, H, gl } = this, dx = Math.round((to.x - this.cam.x) * this.dpr), dy = Math.round((to.y - this.cam.y) * this.dpr);
+    if (!dx && !dy) return;
+    this.cam = to; if (this.lost) return;
+    if (Math.abs(dx) >= W || Math.abs(dy) >= H) return this.rebuild();
+    const keep = { x: Math.max(0, -dx), y: Math.max(0, -dy), w: W - Math.abs(dx), h: H - Math.abs(dy) };
+    for (const layer of ['base', 'live']) { // over to the spare page, which then takes its place
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this[layer].fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.saved.fb);
+      gl.blitFramebuffer(keep.x + dx, keep.y + dy, keep.x + dx + keep.w, keep.y + dy + keep.h, keep.x, keep.y, keep.x + keep.w, keep.y + keep.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      [this[layer], this.saved] = [this.saved, this[layer]];
+    }
+    const strips = [{ x: dx > 0 ? W - dx : 0, y: 0, w: Math.abs(dx), h: H }, { x: keep.x, y: dy > 0 ? H - dy : 0, w: keep.w, h: Math.abs(dy) }];
+    for (const c of strips) if (c.w && c.h) {
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(c.x, c.y, c.w, c.h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.base.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
+      this.clip = c; this.some(0, this.baked, this.base);
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(c.x, c.y, c.w, c.h); this.copy(this.base, this.live); gl.disable(gl.SCISSOR_TEST);
+      this.some(this.baked, this.strokes.length, this.live); this.clip = null;
+    }
+    this.dirty = true;
+  }
+
+  /* Everything drawn, or nothing. */
+  bounds() {
+    if (!this.strokes.length) return null;
+    return this.strokes.reduce((m, s) => { const b = boxOf(s.data); return s.data[5] >= 2 * ERASER ? m : { x0: Math.min(m.x0, b.x0), y0: Math.min(m.y0, b.y0), x1: Math.max(m.x1, b.x1), y1: Math.max(m.y1, b.y1) }; }, { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+  }
+
+  /* A picture of the window, or of the whole drawing if it goes beyond it. Put together window by window. */
+  picture() {
+    const was = this.cam, { w, h, W, H, dpr: d } = this, b = this.bounds(), out = document.createElement('canvas'), one = document.createElement('canvas'); one.width = W; one.height = H;
+    let a = { x: was.x, y: was.y, w, h };
+    if (b && b.x1 > b.x0 && (b.x0 < a.x || b.y0 < a.y || b.x1 > a.x + w || b.y1 > a.y + h)) { const from = this.whole({ x: b.x0 - 40, y: b.y0 - 40 }); a = { ...from, w: Math.ceil(b.x1 + 40 - from.x), h: Math.ceil(b.y1 + 40 - from.y) }; }
+    const fit = Math.min(1, 16000 / (a.w * d), 16000 / (a.h * d), Math.sqrt(1.2e8 / (a.w * a.h * d * d))); // what browsers can hold
+    out.width = Math.round(a.w * d * fit); out.height = Math.round(a.h * d * fit);
+    const g = out.getContext('2d'), o = one.getContext('2d'), image = o.createImageData(W, H);
+    for (let y = 0; y < a.h; y += h) for (let x = 0; x < a.w; x += w) {
+      this.look({ x: a.x + x, y: a.y + y }); const px = this.read(); for (let j = 0; j < H; j++) image.data.set(px.subarray((H - 1 - j) * W * 4, (H - j) * W * 4), j * W * 4);
+      o.putImageData(image, 0, 0); g.drawImage(one, Math.round(x * d) * fit, Math.round(y * d) * fit, W * fit, H * fit);
+    }
+    this.look(was); return out;
+  }
   push(stroke) { // its stamps are already on the page
     this.strokes.push(stroke);
     while (this.strokes.length - this.baked > 50) this.stamps(this.strokes[this.baked++].data, this.base);
@@ -439,7 +499,7 @@ class Engine {
     gl.useProgram(this.pageProg.p); gl.bindVertexArray(this.pageVao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.live.tex);
     gl.uniform1i(this.pageProg.u('ink'), 0); gl.uniform1i(this.pageProg.u('grain'), 1);
-    gl.uniform2f(this.pageProg.u('page'), this.w, this.h);
+    gl.uniform2f(this.pageProg.u('page'), this.w, this.h); gl.uniform2f(this.pageProg.u('cam'), this.cam.x, this.cam.y);
     gl.uniform2f(this.pageProg.u('layer'), LEAD.TONE, LEAD.RESIST);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); this.dirty = false;
   }
@@ -467,6 +527,6 @@ function drawTip(canvas, tilt, pressure, pencil = 0) { // drawn at actual size w
   return k;
 }
 
-root.Pencil = { LEAD, RUBBER, PAPER, PENCILS, ERASER, contact, ink, patch, Stroke, Engine, drawTip };
+root.Pencil = { LEAD, RUBBER, PAPER, PENCILS, ERASER, contact, ink, patch, boxOf, Stroke, Engine, drawTip };
 if (typeof module !== 'undefined') module.exports = root.Pencil;
 })(typeof window === 'undefined' ? globalThis : window);
