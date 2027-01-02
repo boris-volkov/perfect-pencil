@@ -9,7 +9,7 @@
  *           hesitation, and depth is the share of speed that was lost.
  *           Hands naturally slow down in bends (speed ~ curvature^-1/3), so a dip
  *           that the shape of the target explains is not counted.
- *           A small part is steadiness: how far the line wobbles, in pixels.
+ *           Half of it is steadiness: how far the line wobbles, in pixels.
  *
  * WIDTH     Only in the weight drill: how thick the mark was across the direction of
  *           travel, against how thick it should have been at that point.
@@ -32,10 +32,11 @@ const HARSH = {
   DIP: 0.2,       // speed loss that is forgiven
   ENDS: 0.2,      // how much more is forgiven at the sharp ends of an ellipse, where the hand may ease off
   STOP: 0.8,      // what one dead stop costs: 0.8 leaves 20 out of 100
+  ROUND: [0.8, 0.9], // the same for ellipses and circles, in px at MEDIUM: what any hand does, free; and how much on top of it scores 37
   MEDIUM: 900,    // px round an ellipse or circle: larger ones get less room for their size, smaller ones more
   WOBBLE: 0.0035, // wobble, as a fraction of target size, that scores 37
   SOFT: 2.5,      // forgiveness for soft marks: 0 = none, higher = more
-  STEADY: 0.25,   // steadiness' share of flow; the rest is continuity
+  STEADY: 0.5,    // steadiness' share of flow; the rest is continuity
   WIDTH: 0.42,    // thickness error that scores 37, as a log ratio: about 60% too thick or 38% too thin; higher = kinder
   GIVE: 0.05,     // ratio of thickness error that is free
   FINE: 4,        // px added to both sides of that ratio: a slip on a thin line is hard to see
@@ -236,7 +237,9 @@ function grade(raw, target) {
   const plain = target.closed ? swing(side, hits.map(h => h.i / goal.length), m.pos.map(p => p.w ?? 1)) : side.map(() => 0);
   const rest = side.map((e, i) => e - plain[i]), slow = blur(rest, samples * 0.05 * Math.min(1, target.length / total));
   const wobble = weighed(rest.map((e, i) => e - slow[i]));
-  const steady = 100 * Math.exp(-((Math.max(0, wobble - 0.25) / Math.max(1.5, HARSH.WOBBLE * scale)) ** 1.2));
+  // Tracing slowly round an ellipse stays close to it, so accuracy hardly sees the shake; this has to.
+  const [free, fall] = target.closed ? HARSH.ROUND.map(v => v * scale / HARSH.MEDIUM) : [0.25, Math.max(1.5, HARSH.WOBBLE * scale)];
+  const shaky = Math.max(0, wobble - free) / fall, steady = 100 * (target.closed ? 1 / (1 + 1.7 * shaky ** 1.5) : Math.exp(-(shaky ** 1.2))); // round: 37 at the same place, but no cliff beyond it
   const flow = continuity ** (1 - HARSH.STEADY) * steady ** HARSH.STEADY;
 
   const width = target.width && thickness(target, mine, goal);
@@ -483,9 +486,10 @@ function flowNote(all, m, wobble, steady) {
   const dips = all.filter(d => d.w > 0.3); // soft ones are hardly worth mentioning
   if (!dips.length) return steady < 75 ? `Unbroken, but it shakes by ${wobble.toFixed(1)} px.` : 'One continuous movement.';
   const worst = dips.reduce((a, b) => b.loss * b.w > a.loss * a.w ? b : a);
+  const shakes = steady < 70 ? ` It also shakes by ${wobble.toFixed(1)} px.` : '';
   const where = Math.round(worst.at / m.speed.length * 100), lost = Math.round(worst.real * 100);
-  if (worst.real > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '');
-  return dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`;
+  if (worst.real > 0.8) return `You stopped ${where}% of the way through.` + (dips.length > 1 ? ` ${dips.length} hesitations in all.` : '') + shakes;
+  return (dips.length > 1 ? `${dips.length} hesitations. The worst lost ${lost}% of your speed.` : `One hesitation, losing ${lost}% of your speed.`) + shakes;
 }
 
 root.Grade = { HARSH, sector, headings, shares, ellipsePath, ellipseOf, grade, motion, evenly, nearest, lengthOf };
